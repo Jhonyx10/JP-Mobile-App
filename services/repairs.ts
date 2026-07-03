@@ -1,0 +1,34 @@
+import { RepairJob } from "@/types/repair";
+import { api } from "./api";
+import { tokenStorage } from './tokenStorage';
+
+export const getMyRepairs = async ({ params = {} } = {}): Promise<RepairJob[]> => {
+    const user = await tokenStorage.getUser();
+    const user_id = user?.id;
+
+    // Log the exact ID being used
+    console.log("Fetching repairs for user_id:", user_id); 
+    
+    if (!user_id) {
+        throw new Error('No authenticated user found');
+    }
+
+    try {
+        const response = await api.get<RepairJob[]>(
+            `/repair-jobs/customer/${user_id}`,
+            { params }
+        );
+        // Log the actual response structure
+        console.log("API Response:", JSON.stringify(response.data, null, 2));
+        
+        return response.data || [];
+    } catch (error) {
+        console.error('Failed to fetch repair jobs:', error);
+        throw error;
+    }
+};
+
+export const getRepairID = async ({ id }: { id: number }): Promise<RepairJob> => {
+    const { data } = await api.get<RepairJob>(`/repair-jobs/${id}`);
+    return data;
+};

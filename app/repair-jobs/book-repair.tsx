@@ -1,0 +1,224 @@
+import {
+  Text,
+  View,
+  TextInput,
+  TouchableOpacity,
+  ScrollView,
+} from "react-native";
+import { useForm, Controller } from "react-hook-form";
+import VehicleImagePicker from "../../components/VehicleImagePicker";
+import { useState } from "react";
+import { saveRepairRegistration } from "@/services/repairRegistration";
+import { StoredRepairRegistrationData } from "@/types/registrationData";
+import { useRouter } from "expo-router";
+import { RepairStepIndicator } from "@/components/RepairStepIndicator";
+
+export default function BookVehicleRepair() {
+  const {
+    control,
+    handleSubmit,
+    setValue,
+    formState: { errors },
+  } = useForm();
+  const router = useRouter();
+
+  const [imageUri, setImageUri] = useState<string | null>(null);
+
+  const handleImageSelected = (uri: string) => {
+    setImageUri(uri);
+    setValue("image", uri); // Manually set the value in react-hook-form
+  };
+
+  const FieldLabel = ({ title }: { title: string }) => (
+    <Text className="text-neutral-500 text-xs font-medium mb-1.5 ml-1">
+      {title}
+    </Text>
+  );
+
+  const FieldError = ({ message }: { message?: string }) =>
+    message ? (
+      <Text className="text-red-400 text-xs mt-1.5 ml-1">{message}</Text>
+    ) : null;
+
+  const SectionHeader = ({ title }: { title: string }) => (
+    <Text className="text-emerald-400 font-semibold text-[11px] uppercase tracking-[2px] mt-8 mb-3">
+      {title}
+    </Text>
+  );
+
+  const onSubmit = async (formData: any) => {
+    // Construct the object matching your interface
+    const dataToStore: StoredRepairRegistrationData = {
+      ...formData,
+      brand: formData.brand || "",
+      model: formData.model || "",
+      body_type: formData.body_type || "",
+      engine_type: formData.engine_type || "",
+      transmission: formData.transmission || "",
+      chassis_number: formData.chassis_number || "",
+      plate_number: formData.plate_number || "",
+      image: imageUri || "",
+      image_url: imageUri || "",
+      status: "for_repair",
+      service_ids: null,
+    };
+
+    // Save to secure storage
+    await saveRepairRegistration(dataToStore);
+
+    console.log("Data stored successfully!");
+
+    router.push("/repair-jobs/repair-services");
+  };
+
+  return (
+    <ScrollView
+      className="flex-1 bg-black"
+      contentContainerStyle={{ padding: 20 }}
+    >
+      <RepairStepIndicator currentStep={1} />
+
+      <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
+        Step 1 of 3
+      </Text>
+      <Text className="text-3xl font-bold text-white mb-1 tracking-tight">
+        Vehicle details
+      </Text>
+      <Text className="text-neutral-500 mb-2">
+        Tell us about the vehicle that needs work.
+      </Text>
+
+      <VehicleImagePicker onImageSelected={handleImageSelected} />
+
+      {/* Basic Info */}
+      <SectionHeader title="Identification" />
+      <View className="flex-row gap-3">
+        <View className="flex-1">
+          <FieldLabel title="Brand" />
+          <Controller
+            control={control}
+            name="brand"
+            rules={{ required: "Brand is required" }}
+            render={({ field: { onChange, value } }) => (
+              <TextInput
+                placeholder="e.g. Toyota"
+                placeholderTextColor="#525252"
+                className={`bg-neutral-900/60 text-white p-4 rounded-xl border ${
+                  errors.brand ? "border-red-500" : "border-white/5"
+                }`}
+                onChangeText={onChange}
+                value={value}
+              />
+            )}
+          />
+          <FieldError message={errors.brand?.message as string} />
+        </View>
+        <View className="flex-1">
+          <FieldLabel title="Model" />
+          <Controller
+            control={control}
+            name="model"
+            rules={{ required: "Model is required" }}
+            render={({ field: { onChange, value } }) => (
+              <TextInput
+                placeholder="e.g. Camry"
+                placeholderTextColor="#525252"
+                className={`bg-neutral-900/60 text-white p-4 rounded-xl border ${
+                  errors.model ? "border-red-500" : "border-white/5"
+                }`}
+                onChangeText={onChange}
+                value={value}
+              />
+            )}
+          />
+          <FieldError message={errors.model?.message as string} />
+        </View>
+      </View>
+
+      {/* Specifications */}
+      <SectionHeader title="Specifications" />
+      <View className="gap-y-3">
+        {[
+          { field: "body_type", placeholder: "Body type" },
+          { field: "engine_type", placeholder: "Engine type" },
+          { field: "transmission", placeholder: "Transmission" },
+        ].map(({ field, placeholder }) => (
+          <View key={field}>
+            <FieldLabel title={placeholder} />
+            <Controller
+              control={control}
+              name={field}
+              rules={{ required: `${placeholder} is required` }}
+              render={({ field: { onChange, value } }) => (
+                <TextInput
+                  placeholder={placeholder}
+                  placeholderTextColor="#525252"
+                  className={`bg-neutral-900/60 text-white p-4 rounded-xl border ${
+                    (errors as any)[field] ? "border-red-500" : "border-white/5"
+                  }`}
+                  onChangeText={onChange}
+                  value={value}
+                />
+              )}
+            />
+            <FieldError message={(errors as any)[field]?.message} />
+          </View>
+        ))}
+      </View>
+
+      {/* Registration Section */}
+      <SectionHeader title="Registration" />
+      <View className="bg-neutral-900/60 p-4 rounded-2xl border border-white/5 gap-y-4">
+        <View>
+          <FieldLabel title="Chassis number" />
+          <Controller
+            control={control}
+            name="chassis_number"
+            rules={{ required: "Chassis number is required" }}
+            render={({ field: { onChange, value } }) => (
+              <TextInput
+                placeholder="CHASSIS-000000"
+                placeholderTextColor="#525252"
+                className={`text-white border-b pb-3 ${
+                  errors.chassis_number ? "border-red-500" : "border-white/10"
+                }`}
+                onChangeText={onChange}
+                value={value}
+              />
+            )}
+          />
+          <FieldError message={errors.chassis_number?.message as string} />
+        </View>
+        <View>
+          <FieldLabel title="Plate number" />
+          <Controller
+            control={control}
+            name="plate_number"
+            rules={{ required: "Plate number is required" }}
+            render={({ field: { onChange, value } }) => (
+              <TextInput
+                placeholder="PLATE-000000"
+                placeholderTextColor="#525252"
+                className="text-white"
+                onChangeText={onChange}
+                value={value}
+              />
+            )}
+          />
+          <FieldError message={errors.plate_number?.message as string} />
+        </View>
+      </View>
+
+      <TouchableOpacity
+        className="bg-emerald-400 p-5 rounded-2xl items-center mt-10"
+        onPress={handleSubmit(onSubmit)}
+      >
+        <Text className="text-black font-bold text-base">
+          Continue to services
+        </Text>
+      </TouchableOpacity>
+
+      <View className="h-20" />
+    </ScrollView>
+  );
+}
