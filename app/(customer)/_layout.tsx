@@ -1,32 +1,12 @@
 import { Tabs } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
-import Colors from "@/constants/Colors";
-import { useColorScheme } from "@/components/useColorScheme";
+import ModernTabBar, { modernTabScreenOptions } from "@/components/navigation/ModernTabBar";
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme() ?? "light";
-
+export default function CustomerTabLayout() {
   return (
     <Tabs
-      screenOptions={{
-        headerShown: false,
-        // Active color state
-        tabBarActiveTintColor: "#6366f1", // Indigo-500
-        tabBarInactiveTintColor: "#9ca3af", // Gray-400
-        // Styling the tab bar background and labels
-        tabBarStyle: {
-          backgroundColor: colorScheme === "dark" ? "#111827" : "#ffffff",
-          borderTopWidth: 0,
-          elevation: 0, // Remove shadow on Android
-          height: 60,
-          paddingBottom: 8,
-          paddingTop: 8,
-        },
-        tabBarLabelStyle: {
-          fontSize: 12,
-          fontWeight: "600",
-        },
-      }}
+      tabBar={(props) => <ModernTabBar {...props} accentColor="#10b981" />}
+      screenOptions={modernTabScreenOptions}
     >
       <Tabs.Screen
         name="index"
@@ -34,8 +14,8 @@ export default function TabLayout() {
           title: "Home",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
-              name={focused ? "car" : "car-outline"}
-              size={24}
+              name={focused ? "home" : "home-outline"}
+              size={22}
               color={color}
             />
           ),
@@ -44,11 +24,11 @@ export default function TabLayout() {
       <Tabs.Screen
         name="two"
         options={{
-          title: "Maintenance",
+          title: "Repairs",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "construct" : "construct-outline"}
-              size={26}
+              size={22}
               color={color}
             />
           ),
@@ -61,7 +41,7 @@ export default function TabLayout() {
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "person" : "person-outline"}
-              size={26}
+              size={22}
               color={color}
             />
           ),

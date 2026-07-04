@@ -29,6 +29,11 @@ export const getVehicles = async (params = {}) => {
   }
 };
 
+export const getVehicleDetails = async (id: string | number): Promise<Vehicle> => {
+  const response = await api.get<Vehicle>(`/vehicles/${id}`);
+  return response.data;
+};
+
 export const registerVehicle = async (formData: any, imageUri: string | null) => {
   const data = new FormData();
 

@@ -7,8 +7,10 @@ import Animated, {
 import { useQuery } from "@tanstack/react-query";
 import { getVehicles } from "@/services/vehicle";
 import { useEffect } from "react";
+import { useRouter } from "expo-router";
 
 export default function CustomerHomeScreen() {
+  const router = useRouter();
   const {
     data: response,
     isLoading,
@@ -95,7 +97,12 @@ export default function CustomerHomeScreen() {
           </View>
 
           <Pressable
-            // onPress={() => console.log("Navigate to details", item.id)}
+            onPress={() =>
+              router.push({
+                pathname: "/vehicle/[id]",
+                params: { id: item.id.toString() },
+              })
+            }
             className="bg-emerald-400 px-5 py-2.5 rounded-xl active:scale-95"
           >
             <Text className="text-black text-xs font-bold uppercase tracking-wide">
