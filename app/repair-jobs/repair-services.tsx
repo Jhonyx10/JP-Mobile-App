@@ -9,6 +9,8 @@ import {
 } from "@/services/repairRegistration";
 import { useRouter } from "expo-router";
 import { RepairStepIndicator } from "@/components/RepairStepIndicator";
+import DetailBackButton from "@/components/navigation/DetailBackButton";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 // Assuming the interface is defined as you provided
 interface Service {
@@ -21,6 +23,7 @@ interface Service {
 export default function RepairServices() {
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { data, isLoading, error } = useQuery({
     queryKey: ["services"],
     queryFn: () => getServices(),
@@ -52,25 +55,37 @@ export default function RepairServices() {
 
   if (isLoading)
     return (
-      <View className="flex-1 items-center justify-center bg-black">
-        <ActivityIndicator size="large" color="#f59e0b" />
+      <View className="flex-1 bg-black" style={{ paddingTop: insets.top + 8 }}>
+        <View className="px-5">
+          <DetailBackButton variant="inline" />
+        </View>
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#f59e0b" />
+        </View>
       </View>
     );
   if (error)
     return (
-      <View className="flex-1 items-center justify-center bg-black px-8">
-        <Text className="text-white font-medium mb-1">
-          Couldn't load services
-        </Text>
-        <Text className="text-neutral-500 text-sm text-center">
-          Check your connection and try again.
-        </Text>
+      <View className="flex-1 bg-black" style={{ paddingTop: insets.top + 8 }}>
+        <View className="px-5">
+          <DetailBackButton variant="inline" />
+        </View>
+        <View className="flex-1 items-center justify-center px-8">
+          <Text className="text-white font-medium mb-1">
+            Couldn't load services
+          </Text>
+          <Text className="text-neutral-500 text-sm text-center">
+            Check your connection and try again.
+          </Text>
+        </View>
       </View>
     );
 
   return (
-    <View className="flex-1 bg-black p-5">
-      <RepairStepIndicator currentStep={2} />
+    <View className="flex-1 bg-black" style={{ paddingTop: insets.top + 8 }}>
+      <View className="px-5">
+        <DetailBackButton variant="inline" />
+        <RepairStepIndicator currentStep={2} />
 
       <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
         Step 2 of 3
@@ -81,11 +96,12 @@ export default function RepairServices() {
       <Text className="text-neutral-500 mb-5">
         Select everything this repair needs.
       </Text>
+      </View>
 
       <Animated.FlatList
         data={data}
         keyExtractor={(item) => item.id.toString()}
-        contentContainerStyle={{ paddingBottom: 100 }}
+        contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 100 }}
         renderItem={({ item, index }: { item: Service; index: number }) => {
           const isSelected = selectedIds.includes(item.id);
 

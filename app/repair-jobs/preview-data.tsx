@@ -18,10 +18,13 @@ import {
 } from "react-native";
 import { useRouter } from "expo-router";
 import { RepairStepIndicator } from "@/components/RepairStepIndicator";
+import DetailBackButton from "@/components/navigation/DetailBackButton";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function PreviewDataScreen() {
   const queryClient = useQueryClient();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [regData, setRegData] = useState<StoredRepairRegistrationData | null>(
     null
@@ -109,24 +112,35 @@ export default function PreviewDataScreen() {
 
   if (loading) {
     return (
-      <View className="flex-1 items-center justify-center bg-black">
-        <ActivityIndicator color="#f59e0b" />
+      <View className="flex-1 bg-black" style={{ paddingTop: insets.top + 8 }}>
+        <View className="px-5">
+          <DetailBackButton variant="inline" />
+        </View>
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator color="#f59e0b" />
+        </View>
       </View>
     );
   }
 
   if (!regData) {
     return (
-      <View className="flex-1 items-center justify-center bg-black px-8">
-        <Text className="text-white text-center">No registration found.</Text>
+      <View className="flex-1 bg-black" style={{ paddingTop: insets.top + 8 }}>
+        <View className="px-5">
+          <DetailBackButton variant="inline" />
+        </View>
+        <View className="flex-1 items-center justify-center px-8">
+          <Text className="text-white text-center">No registration found.</Text>
+        </View>
       </View>
     );
   }
   return (
     <ScrollView
       className="flex-1 bg-black"
-      contentContainerStyle={{ padding: 20 }}
+      contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, paddingBottom: 32 }}
     >
+      <DetailBackButton variant="inline" />
       <RepairStepIndicator currentStep={3} />
 
       <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">

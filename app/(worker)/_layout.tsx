@@ -5,13 +5,26 @@ import ModernTabBar, { modernTabScreenOptions } from "@/components/navigation/Mo
 export default function WorkerTabLayout() {
   return (
     <Tabs
-      tabBar={(props) => <ModernTabBar {...props} accentColor="#38bdf8" />}
+      tabBar={(props) => <ModernTabBar {...props} accentColor="#10b981" />}
       screenOptions={modernTabScreenOptions}
     >
       <Tabs.Screen
         name="index"
         options={{
-          title: "My Jobs",
+          title: "Dashboard",
+          tabBarIcon: ({ color, focused }) => (
+            <Ionicons
+              name={focused ? "apps" : "apps-outline"}
+              size={22}
+              color={color}
+            />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="jobs"
+        options={{
+          title: "Jobs",
           tabBarIcon: ({ color, focused }) => (
             <Ionicons
               name={focused ? "briefcase" : "briefcase-outline"}

@@ -1,4 +1,4 @@
-interface Vehicle {
+export interface Vehicle {
   id: number;
   user_id: number;
   brand: string;
@@ -14,6 +14,11 @@ interface Vehicle {
   created_at: string;
   updated_at: string;
   image_url: string;
+  user?: {
+    id: number;
+    name: string;
+    email?: string;
+  } | null;
 }
 
 interface WorkerType {

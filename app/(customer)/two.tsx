@@ -1,60 +1,254 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import {
   FlatList,
-  TouchableOpacity,
   ActivityIndicator,
   RefreshControl,
+  Pressable,
+  Image,
+  Text,
+  View,
 } from "react-native";
 import { useRouter } from "expo-router";
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-} from "react-native-reanimated";
+import Animated, { FadeInDown } from "react-native-reanimated";
+import { LinearGradient } from "expo-linear-gradient";
+import { Ionicons } from "@expo/vector-icons";
 import { useQuery } from "@tanstack/react-query";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Text, View } from "@/components/Themed";
 import { getMyRepairs } from "@/services/repairs";
 import { RepairJob } from "@/types/repair";
 
-const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
+const JOB_STEPS = ["pending", "confirmed", "assigned", "in_progress", "completed"];
 
-function PressableScale({ children, onPress, className }: any) {
-  const scale = useSharedValue(1);
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: scale.value }],
-  }));
+const statusConfig: Record<
+  string,
+  { bg: string; text: string; dot: string; label: string }
+> = {
+  pending: {
+    bg: "bg-amber-500/15",
+    text: "text-amber-400",
+    dot: "#fbbf24",
+    label: "Pending",
+  },
+  confirmed: {
+    bg: "bg-sky-500/15",
+    text: "text-sky-400",
+    dot: "#38bdf8",
+    label: "Confirmed",
+  },
+  assigned: {
+    bg: "bg-indigo-500/15",
+    text: "text-indigo-400",
+    dot: "#818cf8",
+    label: "Assigned",
+  },
+  in_progress: {
+    bg: "bg-blue-500/15",
+    text: "text-blue-400",
+    dot: "#60a5fa",
+    label: "In Progress",
+  },
+  completed: {
+    bg: "bg-emerald-500/15",
+    text: "text-emerald-400",
+    dot: "#34d399",
+    label: "Completed",
+  },
+  cancelled: {
+    bg: "bg-red-500/15",
+    text: "text-red-400",
+    dot: "#f87171",
+    label: "Cancelled",
+  },
+};
+
+const getStatus = (status: string) =>
+  statusConfig[status] ?? {
+    bg: "bg-neutral-500/15",
+    text: "text-neutral-400",
+    dot: "#a3a3a3",
+    label: status.replace(/_/g, " "),
+  };
+
+function formatCurrency(value: number | string) {
+  return Number(value || 0).toLocaleString("en-PH", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function MiniProgress({ status }: { status: string }) {
+  if (status === "cancelled") {
+    return (
+      <View className="flex-row items-center gap-2 mt-3">
+        <Ionicons name="close-circle" size={14} color="#f87171" />
+        <Text className="text-red-400 text-xs font-medium">Repair cancelled</Text>
+      </View>
+    );
+  }
+
+  const currentIndex = JOB_STEPS.indexOf(status);
 
   return (
-    <AnimatedTouchable
-      className={className}
-      style={animatedStyle}
-      activeOpacity={0.9}
-      onPressIn={() => (scale.value = withSpring(0.96, { damping: 15 }))}
-      onPressOut={() => (scale.value = withSpring(1, { damping: 15 }))}
-      onPress={onPress}
-    >
-      {children}
-    </AnimatedTouchable>
+    <View className="mt-3">
+      <View className="flex-row items-center">
+        {JOB_STEPS.map((step, i) => {
+          const isDone = i <= currentIndex;
+          const isLast = i === JOB_STEPS.length - 1;
+          return (
+            <View key={step} className="flex-row items-center flex-1">
+              <View
+                className={`w-2 h-2 rounded-full ${isDone ? "bg-emerald-400" : "bg-neutral-700"}`}
+              />
+              {!isLast && (
+                <View
+                  className={`flex-1 h-0.5 mx-0.5 ${i < currentIndex ? "bg-emerald-400" : "bg-neutral-800"}`}
+                />
+              )}
+            </View>
+          );
+        })}
+      </View>
+      <Text className="text-neutral-500 text-[10px] mt-1.5">
+        Step {Math.max(currentIndex + 1, 1)} of {JOB_STEPS.length}
+      </Text>
+    </View>
   );
 }
 
-const statusColors: Record<string, { bg: string; text: string }> = {
-  pending: { bg: "bg-amber-500/15", text: "text-amber-400" },
-  confirmed: { bg: "bg-sky-500/15", text: "text-sky-400" },
-  assigned: { bg: "bg-indigo-500/15", text: "text-indigo-400" },
-  in_progress: { bg: "bg-blue-500/15", text: "text-blue-400" },
-  completed: { bg: "bg-emerald-500/15", text: "text-emerald-400" },
-  cancelled: { bg: "bg-red-500/15", text: "text-red-400" },
-};
+function StatPill({
+  label,
+  value,
+  accent,
+}: {
+  label: string;
+  value: number;
+  accent: string;
+}) {
+  return (
+    <View
+      className="flex-1 rounded-2xl border border-white/6 bg-neutral-900/80 p-3.5"
+      style={{ borderColor: "rgba(255,255,255,0.06)" }}
+    >
+      <Text className="text-2xl font-bold" style={{ color: accent }}>
+        {value}
+      </Text>
+      <Text className="text-neutral-500 text-[11px] mt-0.5">{label}</Text>
+    </View>
+  );
+}
 
-const getStatusStyle = (status: string) =>
-  statusColors[status] ?? { bg: "bg-neutral-500/15", text: "text-neutral-400" };
+function RepairCard({
+  item,
+  index,
+  onPress,
+}: {
+  item: RepairJob;
+  index: number;
+  onPress: () => void;
+}) {
+  const status = getStatus(item.status);
+  const serviceCount = item.services?.length ?? 0;
+  const invoiceStatus = item.invoice?.status?.replace(/_/g, " ");
+
+  return (
+    <Animated.View entering={FadeInDown.delay(index * 60).springify()}>
+      <Pressable
+        onPress={onPress}
+        className="mb-4 rounded-3xl overflow-hidden border border-white/6 bg-neutral-900/70 active:opacity-95"
+        style={{ borderColor: "rgba(255,255,255,0.06)" }}
+      >
+        <View className="flex-row">
+          {item.vehicle?.image_url ? (
+            <Image
+              source={{ uri: item.vehicle.image_url }}
+              className="w-28 h-full min-h-[148px]"
+              resizeMode="cover"
+            />
+          ) : (
+            <View className="w-28 min-h-[148px] bg-neutral-800 items-center justify-center">
+              <Ionicons name="car-sport" size={28} color="#525252" />
+            </View>
+          )}
+
+          <View className="flex-1 p-4">
+            <View className="flex-row items-start justify-between gap-2 mb-1">
+              <View className="px-2 py-0.5 rounded-md bg-neutral-800/80">
+                <Text className="text-neutral-400 text-[10px] font-bold">
+                  #{item.id}
+                </Text>
+              </View>
+              <View className={`px-2 py-1 rounded-full flex-row items-center gap-1.5 ${status.bg}`}>
+                <View
+                  className="w-1.5 h-1.5 rounded-full"
+                  style={{ backgroundColor: status.dot }}
+                />
+                <Text className={`text-[10px] font-bold uppercase ${status.text}`}>
+                  {status.label}
+                </Text>
+              </View>
+            </View>
+
+            <Text className="text-white text-base font-bold mt-1" numberOfLines={1}>
+              {item.vehicle.brand} {item.vehicle.model}
+            </Text>
+            <Text className="text-neutral-500 text-xs font-mono mt-0.5">
+              {item.vehicle.plate_number}
+            </Text>
+
+            <MiniProgress status={item.status} />
+          </View>
+        </View>
+
+        <View className="px-4 pb-4 pt-0">
+          <View className="flex-row flex-wrap gap-2 mt-1 mb-3">
+            <View className="flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-neutral-800/80">
+              <Ionicons name="construct-outline" size={12} color="#a3a3a3" />
+              <Text className="text-neutral-300 text-xs">
+                {serviceCount} service{serviceCount !== 1 ? "s" : ""}
+              </Text>
+            </View>
+            {invoiceStatus ? (
+              <View className="flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-neutral-800/80">
+                <Ionicons name="receipt-outline" size={12} color="#a3a3a3" />
+                <Text className="text-neutral-300 text-xs capitalize">
+                  Invoice: {invoiceStatus}
+                </Text>
+              </View>
+            ) : null}
+            {item.vehicle.body_type ? (
+              <View className="flex-row items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-neutral-800/80">
+                <Ionicons name="shapes-outline" size={12} color="#a3a3a3" />
+                <Text className="text-neutral-300 text-xs capitalize">
+                  {item.vehicle.body_type}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          <View className="flex-row items-center justify-between pt-3 border-t border-white/6">
+            <View>
+              <Text className="text-neutral-600 text-[10px] uppercase font-semibold mb-0.5">
+                Estimated total
+              </Text>
+              <Text className="text-emerald-400 text-lg font-bold">
+                ₱{formatCurrency(item.total_estimated_cost)}
+              </Text>
+            </View>
+            <View className="flex-row items-center gap-1 bg-amber-400 px-4 py-2.5 rounded-xl">
+              <Text className="text-black text-xs font-bold">Details</Text>
+              <Ionicons name="chevron-forward" size={14} color="#000" />
+            </View>
+          </View>
+        </View>
+      </Pressable>
+    </Animated.View>
+  );
+}
 
 export default function TabTwoScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
 
   const {
@@ -67,110 +261,108 @@ export default function TabTwoScreen() {
     queryFn: () => getMyRepairs(),
   });
 
+  const stats = useMemo(() => {
+    const active = repairs.filter((r) =>
+      ["pending", "confirmed", "assigned", "in_progress"].includes(r.status)
+    ).length;
+    const completed = repairs.filter((r) => r.status === "completed").length;
+    return { total: repairs.length, active, completed };
+  }, [repairs]);
+
   const onRefresh = async () => {
     setRefreshing(true);
     await refetch();
     setRefreshing(false);
   };
 
-  const renderItem = ({ item, index }: { item: RepairJob; index: number }) => {
-    const style = getStatusStyle(item.status);
-    return (
-      <Animated.View entering={FadeInDown.delay(index * 60).springify()}>
-        <PressableScale
-          className="bg-neutral-900/60 border border-white/5 rounded-2xl p-4 mb-3"
-          onPress={() => router.push(`/repair-jobs/${item.id}`)}
-        >
-          <View className="flex-row justify-between items-start mb-2">
-            <View className="flex-1 pr-3">
-              <Text className="text-white text-base font-semibold">
-                {item.vehicle.brand} {item.vehicle.model}
-              </Text>
-              <Text className="text-neutral-500 text-xs mt-0.5 tracking-wide">
-                {item.vehicle.plate_number}
-              </Text>
-            </View>
-            <View className={`px-2 py-1 rounded-md ${style.bg}`}>
-              <Text
-                className={`text-[10px] font-semibold uppercase tracking-wide ${style.text}`}
-              >
-                {item.status.replace("_", " ")}
-              </Text>
-            </View>
-          </View>
-
-          <View className="flex-row justify-between items-center pt-3 mt-1 border-t border-white/5">
-            <Text className="text-white text-base font-bold">
-              ₱
-              {Number(item.total_estimated_cost).toLocaleString("en-PH", {
-                minimumFractionDigits: 2,
-                maximumFractionDigits: 2,
-              })}
-            </Text>
-            <Text className="text-amber-400 text-sm font-medium">
-              View details →
-            </Text>
-          </View>
-        </PressableScale>
-      </Animated.View>
-    );
-  };
-
   if (isLoading) {
     return (
-      <View className="flex-1 items-center justify-center bg-black">
+      <View
+        className="flex-1 items-center justify-center bg-black"
+        style={{ paddingTop: insets.top }}
+      >
         <ActivityIndicator size="large" color="#f59e0b" />
+        <Text className="text-neutral-500 text-sm mt-3">Loading your repairs...</Text>
       </View>
     );
   }
 
   if (isError) {
     return (
-      <View className="flex-1 items-center justify-center bg-black px-8">
+      <View
+        className="flex-1 items-center justify-center bg-black px-8"
+        style={{ paddingTop: insets.top }}
+      >
+        <View className="w-14 h-14 rounded-2xl bg-neutral-900 items-center justify-center mb-4">
+          <Ionicons name="cloud-offline-outline" size={28} color="#737373" />
+        </View>
         <Text className="text-white text-base font-semibold mb-1">
           Couldn't load your repairs
         </Text>
         <Text className="text-neutral-500 text-sm text-center mb-5">
-          Something went wrong. Pull down to try again, or tap below.
+          Check your connection and try again.
         </Text>
-        <PressableScale
-          className="bg-amber-500 py-2.5 px-5 rounded-xl"
+        <Pressable
           onPress={() => refetch()}
+          className="bg-amber-400 px-5 py-2.5 rounded-xl"
         >
-          <Text className="text-black font-semibold text-sm">Retry</Text>
-        </PressableScale>
+          <Text className="text-black font-bold text-sm">Retry</Text>
+        </Pressable>
       </View>
     );
   }
 
-  return (
-    <View className="flex-1 bg-black pt-4">
-      <View className="flex-row justify-between items-center px-5 mb-5">
-        <View>
+  const listHeader = (
+    <View className="mb-2">
+      <View className="flex-row justify-between items-start mb-5">
+        <View className="flex-1 pr-3">
           <Text className="text-amber-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
-            Garage
+            Workshop
           </Text>
           <Text className="text-white text-2xl font-bold tracking-tight">
-            My repairs
+            My Repairs
+          </Text>
+          <Text className="text-neutral-500 text-sm mt-1">
+            Track progress, invoices, and service updates.
           </Text>
         </View>
-        <PressableScale
-          className="bg-emerald-500 py-2.5 px-4 rounded-xl"
+        <Pressable
           onPress={() => router.push("/repair-jobs/book-repair")}
+          className="flex-row items-center gap-1.5 bg-emerald-400 px-4 py-2.5 rounded-xl active:opacity-90"
         >
-          <Text className="text-black font-semibold text-sm">Book repair</Text>
-        </PressableScale>
+          <Ionicons name="add" size={18} color="#000" />
+          <Text className="text-black font-bold text-sm">Book</Text>
+        </Pressable>
       </View>
 
+      {repairs.length > 0 && (
+        <View className="flex-row gap-3 mb-5">
+          <StatPill label="Total jobs" value={stats.total} accent="#fbbf24" />
+          <StatPill label="Active" value={stats.active} accent="#38bdf8" />
+          <StatPill label="Completed" value={stats.completed} accent="#34d399" />
+        </View>
+      )}
+    </View>
+  );
+
+  return (
+    <View className="flex-1 bg-black" style={{ paddingTop: insets.top }}>
       <FlatList
         data={repairs}
         keyExtractor={(item) => item.id.toString()}
-        renderItem={renderItem}
-        contentContainerStyle={
-          repairs.length === 0
-            ? { flexGrow: 1, paddingHorizontal: 20 }
-            : { paddingHorizontal: 20, paddingBottom: 24 }
-        }
+        renderItem={({ item, index }) => (
+          <RepairCard
+            item={item}
+            index={index}
+            onPress={() => router.push(`/repair-jobs/${item.id}`)}
+          />
+        )}
+        ListHeaderComponent={listHeader}
+        contentContainerStyle={{
+          paddingHorizontal: 20,
+          paddingBottom: 28,
+          flexGrow: repairs.length === 0 ? 1 : undefined,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -178,29 +370,34 @@ export default function TabTwoScreen() {
             tintColor="#f59e0b"
           />
         }
+        showsVerticalScrollIndicator={false}
         ListEmptyComponent={
-          <Animated.View
-            entering={FadeIn.delay(150).duration(400)}
-            className="flex-1 items-center justify-center px-8"
-          >
-            <View className="w-14 h-14 rounded-full bg-neutral-900 border border-white/5 items-center justify-center mb-4">
-              <Text className="text-2xl">🔧</Text>
-            </View>
-            <Text className="text-white text-lg font-bold mb-1.5">
-              No repairs yet
-            </Text>
-            <Text className="text-neutral-500 text-sm text-center mb-6">
+          <View className="flex-1 items-center justify-center px-4 py-16 rounded-3xl border border-white/6 bg-neutral-900/40">
+            <LinearGradient
+              colors={["#422006", "#1c1917"]}
+              style={{
+                width: 72,
+                height: 72,
+                borderRadius: 20,
+                alignItems: "center",
+                justifyContent: "center",
+                marginBottom: 16,
+              }}
+            >
+              <Ionicons name="construct" size={32} color="#fbbf24" />
+            </LinearGradient>
+            <Text className="text-white text-lg font-bold mb-1.5">No repairs yet</Text>
+            <Text className="text-neutral-500 text-sm text-center mb-6 leading-5">
               Book your first vehicle repair or maintenance to get started.
             </Text>
-            <PressableScale
-              className="bg-emerald-500 py-3 px-6 rounded-xl"
+            <Pressable
               onPress={() => router.push("/repair-jobs/book-repair")}
+              className="flex-row items-center gap-2 bg-emerald-400 py-3 px-6 rounded-xl"
             >
-              <Text className="text-black font-semibold text-sm">
-                Book a repair
-              </Text>
-            </PressableScale>
-          </Animated.View>
+              <Ionicons name="calendar-outline" size={18} color="#000" />
+              <Text className="text-black font-bold text-sm">Book a repair</Text>
+            </Pressable>
+          </View>
         }
       />
     </View>

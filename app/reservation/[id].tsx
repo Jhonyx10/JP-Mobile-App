@@ -11,6 +11,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useMutation } from "@tanstack/react-query";
 import { createPaymongoCheckout } from "@/services/paymongoApi";
+import DetailBackButton from "@/components/navigation/DetailBackButton";
 
 export default function ReservationFlow() {
   const { id } = useLocalSearchParams(); // Captures the vehicle ID from the URL dynamically
@@ -67,16 +68,13 @@ export default function ReservationFlow() {
   };
 
   return (
-    <SafeAreaView className="flex-1 bg-slate-950">
-      {/* Header Tracker */}
-      <View className="px-6 py-4 border-b border-slate-900 bg-slate-900/40 flex-row justify-between items-center">
-        <Text className="text-sm font-bold text-white">
-          Unit Booking Reservation
-        </Text>
-        <Text className="text-xs font-mono text-slate-500 bg-slate-900 px-2.5 py-1 rounded-md">
-          STEP {currentStep} OF 2
-        </Text>
-      </View>
+    <SafeAreaView className="flex-1 bg-slate-950" edges={["bottom"]}>
+      <DetailBackButton
+        variant="bar"
+        title="Unit Booking Reservation"
+        subtitle={`Step ${currentStep} of 2`}
+        accentColor="#a5b4fc"
+      />
 
       <ScrollView className="flex-1 px-6 pt-6">
         {currentStep === 1 ? (

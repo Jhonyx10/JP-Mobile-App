@@ -5,6 +5,11 @@ const USER_KEY = 'user_details';
 
 // Adjust this to match whatever shape your Laravel /login response
 // actually returns for the user object.
+export interface WorkerType {
+  id: number;
+  name: string;
+}
+
 export interface StoredUser {
   id: number;
   name: string;
@@ -13,6 +18,8 @@ export interface StoredUser {
   role: string;
   created_at: string;
   updated_at: string;
+  worker_type_id?: number | null;
+  worker_type?: WorkerType | null;
 }
 
 export const tokenStorage = {

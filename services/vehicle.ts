@@ -7,10 +7,14 @@ interface Vehicle {
   model: string;
   body_type: string;
   transmission: string;
+  engine_type?: string;
   chassis_number: string;
   plate_number: string;
   image: string;
+  image_url?: string | null;
   status: string;
+  price?: number | string | null;
+  created_at?: string;
 }
 
 /**

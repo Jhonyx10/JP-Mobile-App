@@ -9,5 +9,5 @@ export interface StoredRepairRegistrationData {
     image: string;
     status: string;
     image_url: string;
-    service_ids: [] | null
+    service_ids: number[] | null;
 }

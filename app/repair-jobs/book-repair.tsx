@@ -12,6 +12,8 @@ import { saveRepairRegistration } from "@/services/repairRegistration";
 import { StoredRepairRegistrationData } from "@/types/registrationData";
 import { useRouter } from "expo-router";
 import { RepairStepIndicator } from "@/components/RepairStepIndicator";
+import DetailBackButton from "@/components/navigation/DetailBackButton";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 export default function BookVehicleRepair() {
   const {
@@ -21,6 +23,7 @@ export default function BookVehicleRepair() {
     formState: { errors },
   } = useForm();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [imageUri, setImageUri] = useState<string | null>(null);
 
@@ -74,8 +77,9 @@ export default function BookVehicleRepair() {
   return (
     <ScrollView
       className="flex-1 bg-black"
-      contentContainerStyle={{ padding: 20 }}
+      contentContainerStyle={{ padding: 20, paddingTop: insets.top + 8, paddingBottom: 32 }}
     >
+      <DetailBackButton variant="inline" />
       <RepairStepIndicator currentStep={1} />
 
       <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">

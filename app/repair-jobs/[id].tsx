@@ -1,10 +1,13 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, View, ActivityIndicator, ScrollView, Image, Pressable, Alert } from "react-native";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getRepairID } from "@/services/repairs";
+import { getRepairID, startRepairService, completeRepairService } from "@/services/repairs";
 import { createRepairDownPaymentCheckout } from "@/services/paymongoApi";
 import { getEcho, disconnectEcho } from "@/services/echo";
+import DetailBackButton from "@/components/navigation/DetailBackButton";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useAuth } from "@/context/AuthContext";
 
 // Ordered to match the real lifecycle in RepairJobStatus — used to drive the tracker.
 // Cancelled sits outside the sequence since it can happen at any point, not at the end of it.
@@ -28,11 +31,19 @@ const getServiceStyle = (status: string) =>
   serviceStatusColors[status] ?? { bg: "bg-neutral-500/15", text: "text-neutral-400" };
 
 const getAssignedWorkerNames = (service: {
-  workers?: { name?: string }[] | null;
+  workers?: { id?: number; name?: string }[] | null;
 }) =>
   (service.workers ?? [])
     .map((worker) => worker.name?.trim())
     .filter((name): name is string => Boolean(name));
+
+const isServiceAssignedToWorker = (
+  service: { workers?: { id?: number }[] | null },
+  workerId?: number
+) => {
+  if (!workerId) return false;
+  return (service.workers ?? []).some((worker) => worker.id === workerId);
+};
 
 const formatCurrency = (value: number | string) =>
   Number(value || 0).toLocaleString("en-PH", {
@@ -107,7 +118,11 @@ export default function RepairJobDetails() {
   const params = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const insets = useSafeAreaInsets();
+  const { user } = useAuth();
   const id = Number(params.id);
+  const isWorker = user?.role === "worker";
+  const workerId = user?.id;
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["repairJob", id],
@@ -169,6 +184,49 @@ export default function RepairJobDetails() {
     },
   });
 
+  const startServiceMutation = useMutation({
+    mutationFn: (repairJobServiceId: number) => startRepairService(id, repairJobServiceId),
+    onSuccess: (updatedJob) => {
+      queryClient.setQueryData(["repairJob", id], updatedJob);
+      queryClient.invalidateQueries({ queryKey: ["worker-jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["worker-dashboard"] });
+    },
+    onError: (mutationError: any) => {
+      const message =
+        mutationError?.response?.data?.message ||
+        mutationError?.response?.data?.errors?.status?.[0] ||
+        "Unable to start this service.";
+      Alert.alert("Couldn't start service", message);
+    },
+  });
+
+  const completeServiceMutation = useMutation({
+    mutationFn: (repairJobServiceId: number) => completeRepairService(id, repairJobServiceId),
+    onSuccess: (updatedJob) => {
+      queryClient.setQueryData(["repairJob", id], updatedJob);
+      queryClient.invalidateQueries({ queryKey: ["worker-jobs"] });
+      queryClient.invalidateQueries({ queryKey: ["worker-dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["my-repairs"] });
+    },
+    onError: (mutationError: any) => {
+      const message =
+        mutationError?.response?.data?.message ||
+        mutationError?.response?.data?.errors?.status?.[0] ||
+        "Unable to complete this service.";
+      Alert.alert("Couldn't complete service", message);
+    },
+  });
+
+  const serviceActionPending =
+    startServiceMutation.isPending || completeServiceMutation.isPending;
+
+  const inProgressServiceId = useMemo(() => {
+    const inProgress = data?.services?.find(
+      (service: any) => service.pivot?.status === "in_progress"
+    );
+    return inProgress?.pivot?.id ?? null;
+  }, [data?.services]);
+
   const invoice = data?.invoice;
   const totalAmount = Number(invoice?.total_amount ?? 0);
   const amountDue = Number(invoice?.amount_due ?? 0);
@@ -178,55 +236,85 @@ export default function RepairJobDetails() {
 
   if (isLoading)
     return (
-      <View className="flex-1 items-center justify-center bg-black">
-        <ActivityIndicator size="large" color="#f59e0b" />
+      <View className="flex-1 bg-black">
+        <DetailBackButton variant="bar" title="Repair details" />
+        <View className="flex-1 items-center justify-center">
+          <ActivityIndicator size="large" color="#f59e0b" />
+        </View>
       </View>
     );
 
   if (error)
     return (
-      <View className="flex-1 items-center justify-center bg-black px-8">
-        <Text className="text-white font-medium text-base mb-1">Couldn't load this repair</Text>
-        <Text className="text-neutral-500 text-sm text-center">
-          Something went wrong on our end. Pull back and try again.
-        </Text>
+      <View className="flex-1 bg-black">
+        <DetailBackButton variant="bar" title="Repair details" />
+        <View className="flex-1 items-center justify-center px-8">
+          <Text className="text-white font-medium text-base mb-1">Couldn't load this repair</Text>
+          <Text className="text-neutral-500 text-sm text-center">
+            Something went wrong on our end. Pull back and try again.
+          </Text>
+        </View>
       </View>
     );
 
   if (!data) return null;
 
   return (
-    <ScrollView className="flex-1 bg-black" contentContainerStyle={{ padding: 20, paddingBottom: 48 }}>
+    <View className="flex-1 bg-black">
+      <DetailBackButton
+        variant="bar"
+        title={`Repair #${data?.id}`}
+        subtitle={data?.status.replace(/_/g, " ")}
+        accentColor="#34d399"
+      />
+      <ScrollView
+        className="flex-1"
+        contentContainerStyle={{ padding: 20, paddingBottom: 48 + insets.bottom }}
+      >
       {/* Ticket header */}
       <View>
         <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
           Repair ticket
         </Text>
-        <Text className="text-white text-3xl font-bold tracking-tight">#{data.id}</Text>
-        <StatusTracker status={data.status} />
+        <Text className="text-white text-3xl font-bold tracking-tight">#{data?.id}</Text>
+        <StatusTracker status={data?.status} />
       </View>
+
+      {isWorker ? (
+        <View className="bg-neutral-900/60 rounded-3xl border border-white/5 p-4 mt-6">
+          <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-2">
+            Customer
+          </Text>
+          <Text className="text-white text-lg font-bold">
+            {data?.vehicle?.user?.name ?? "Unknown customer"}
+          </Text>
+          {data?.vehicle?.user?.email ? (
+            <Text className="text-neutral-500 text-sm mt-1">{data.vehicle.user.email}</Text>
+          ) : null}
+        </View>
+      ) : null}
 
       {/* Vehicle card */}
       <View className="bg-neutral-900/60 rounded-3xl border border-white/5 overflow-hidden mt-6">
         <Image
-          source={{ uri: data.vehicle.image_url }}
+          source={{ uri: data?.vehicle.image_url }}
           className="w-full h-44"
           resizeMode="cover"
         />
         <View className="p-4">
           <Text className="text-white text-lg font-bold">
-            {data.vehicle.brand} {data.vehicle.model}
+            {data?.vehicle.brand} {data?.vehicle.model}
           </Text>
           <View className="flex-row items-center gap-2 mt-3">
             <View className="bg-black border border-dashed border-white/15 px-3 py-1.5 rounded-lg">
               <Text className="text-emerald-400 text-xs font-semibold tracking-widest">
-                {data.vehicle.plate_number}
+                {data?.vehicle.plate_number}
               </Text>
             </View>
-            <Text className="text-neutral-500 text-xs">{data.vehicle.body_type}</Text>
+            <Text className="text-neutral-500 text-xs">{data?.vehicle.body_type}</Text>
           </View>
           <Text className="text-neutral-600 text-[11px] mt-3">
-            Chassis {data.vehicle.chassis_number}
+            Chassis {data?.vehicle.chassis_number}
           </Text>
         </View>
       </View>
@@ -239,6 +327,22 @@ export default function RepairJobDetails() {
         {data?.services?.map((service: any) => {
           const style = getServiceStyle(service.pivot.status);
           const assignedWorkers = getAssignedWorkerNames(service);
+          const assignedToMe = isServiceAssignedToWorker(service, workerId);
+          const canShowStartButton =
+            isWorker &&
+            assignedToMe &&
+            ["assigned", "pending"].includes(service.pivot.status);
+          const canShowCompleteButton =
+            isWorker && assignedToMe && service.pivot.status === "in_progress";
+          const anotherServiceInProgress =
+            inProgressServiceId != null && inProgressServiceId !== service.pivot.id;
+          const isStarting =
+            startServiceMutation.isPending &&
+            startServiceMutation.variables === service.pivot.id;
+          const isCompleting =
+            completeServiceMutation.isPending &&
+            completeServiceMutation.variables === service.pivot.id;
+
           return (
             <View
               key={service.id}
@@ -268,12 +372,64 @@ export default function RepairJobDetails() {
                   {service.pivot.status.replace("_", " ")}
                 </Text>
               </View>
+
+              {canShowStartButton ? (
+                <Pressable
+                  onPress={() => startServiceMutation.mutate(service.pivot.id)}
+                  disabled={anotherServiceInProgress || serviceActionPending}
+                  className={`mt-3 py-3 rounded-xl items-center justify-center ${
+                    anotherServiceInProgress || serviceActionPending
+                      ? "bg-neutral-800"
+                      : "bg-emerald-500"
+                  }`}
+                >
+                  {isStarting ? (
+                    <ActivityIndicator color="#020617" />
+                  ) : (
+                    <Text
+                      className={`text-sm font-bold ${
+                        anotherServiceInProgress ? "text-neutral-500" : "text-slate-950"
+                      }`}
+                    >
+                      {anotherServiceInProgress
+                        ? "Another service in progress"
+                        : "Start work"}
+                    </Text>
+                  )}
+                </Pressable>
+              ) : null}
+
+              {canShowCompleteButton ? (
+                <Pressable
+                  onPress={() => completeServiceMutation.mutate(service.pivot.id)}
+                  disabled={serviceActionPending}
+                  className={`mt-3 py-3 rounded-xl items-center justify-center border ${
+                    serviceActionPending
+                      ? "bg-neutral-800 border-neutral-700"
+                      : "bg-emerald-500/15 border-emerald-400"
+                  }`}
+                >
+                  {isCompleting ? (
+                    <ActivityIndicator color="#34d399" />
+                  ) : (
+                    <Text
+                      className={`text-sm font-bold ${
+                        serviceActionPending ? "text-neutral-500" : "text-emerald-400"
+                      }`}
+                    >
+                      Mark complete
+                    </Text>
+                  )}
+                </Pressable>
+              ) : null}
             </View>
           );
         })}
       </View>
 
       {/* Invoice */}
+      {!isWorker ? (
+        <>
       <Text className="text-neutral-500 text-[11px] font-semibold tracking-[2px] uppercase mt-8 mb-3">
         Invoice
       </Text>
@@ -355,6 +511,9 @@ export default function RepairJobDetails() {
           </Text>
         </View>
       )}
-    </ScrollView>
+        </>
+      ) : null}
+      </ScrollView>
+    </View>
   );
 }

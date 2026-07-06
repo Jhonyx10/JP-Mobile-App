@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import StatusModal from "@/components/StatusModal";
 import { confirmCheckout } from "@/services/paymongoApi";
+import DetailBackButton from "@/components/navigation/DetailBackButton";
 
 type ModalState = { visible: boolean; variant: "success" | "cancel" | "error" };
 type CheckoutContext = "reservation" | "repair";
@@ -45,6 +46,7 @@ export default function PayMongoCheckout() {
 
   const invalidateRelatedQueries = () => {
     queryClient.invalidateQueries({ queryKey: ["vehicles"] });
+    queryClient.invalidateQueries({ queryKey: ["my-bookings"] });
 
     if (isRepairFlow && repairJobId) {
       queryClient.invalidateQueries({
@@ -121,6 +123,12 @@ export default function PayMongoCheckout() {
 
   return (
     <View style={styles.container}>
+      <DetailBackButton
+        variant="bar"
+        title={isRepairFlow ? "Repair payment" : "Reservation payment"}
+        subtitle="Secure checkout"
+        accentColor="#34d399"
+      />
       <WebView
         source={{ uri: url }}
         onNavigationStateChange={handleNavigationStateChange}

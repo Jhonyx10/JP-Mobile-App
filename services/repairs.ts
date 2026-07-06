@@ -1,4 +1,5 @@
 import { RepairJob } from "@/types/repair";
+import type { WorkerDashboard } from "@/types/workerDashboard";
 import { api } from "./api";
 import { tokenStorage } from './tokenStorage';
 
@@ -30,5 +31,47 @@ export const getMyRepairs = async ({ params = {} } = {}): Promise<RepairJob[]> =
 
 export const getRepairID = async ({ id }: { id: number }): Promise<RepairJob> => {
     const { data } = await api.get<RepairJob>(`/repair-jobs/${id}`);
+    return data;
+};
+
+export const getWorkerJobs = async (): Promise<RepairJob[]> => {
+    const user = await tokenStorage.getUser();
+
+    if (!user?.id) {
+        throw new Error('No authenticated user found');
+    }
+
+    const { data } = await api.get<RepairJob[]>(`/repair-jobs/worker/${user.id}`);
+    return data ?? [];
+};
+
+export const getWorkerDashboard = async (): Promise<WorkerDashboard> => {
+    const user = await tokenStorage.getUser();
+
+    if (!user?.id) {
+        throw new Error('No authenticated user found');
+    }
+
+    const { data } = await api.get<WorkerDashboard>(`/repair-jobs/worker/${user.id}/dashboard`);
+    return data;
+};
+
+export const startRepairService = async (
+    repairJobId: number,
+    repairJobServiceId: number
+): Promise<RepairJob> => {
+    const { data } = await api.patch<RepairJob>(
+        `/repair-jobs/${repairJobId}/services/${repairJobServiceId}/start`
+    );
+    return data;
+};
+
+export const completeRepairService = async (
+    repairJobId: number,
+    repairJobServiceId: number
+): Promise<RepairJob> => {
+    const { data } = await api.patch<RepairJob>(
+        `/repair-jobs/${repairJobId}/services/${repairJobServiceId}/complete`
+    );
     return data;
 };
