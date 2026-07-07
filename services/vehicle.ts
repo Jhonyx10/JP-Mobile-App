@@ -45,6 +45,16 @@ export const registerVehicle = async (formData: any, imageUri: string | null) =>
   Object.keys(formData).forEach((key) => {
     if (key === 'service_ids' && Array.isArray(formData[key])) {
       formData[key].forEach((id: any) => data.append('service_ids[]', id));
+    } else if (key === 'service_items' && typeof formData[key] === 'object' && formData[key] !== null) {
+      // Serialize nested object for PHP (e.g. service_items[1][] = 2)
+      Object.keys(formData[key]).forEach((serviceId) => {
+        const itemIds = formData[key][serviceId];
+        if (Array.isArray(itemIds)) {
+          itemIds.forEach((itemId) => {
+            data.append(`service_items[${serviceId}][]`, String(itemId));
+          });
+        }
+      });
     } else if (key !== 'image') {
       data.append(key, formData[key]);
     }

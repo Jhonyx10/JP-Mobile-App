@@ -15,6 +15,10 @@ import { RepairStepIndicator } from "@/components/RepairStepIndicator";
 import DetailBackButton from "@/components/navigation/DetailBackButton";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+const BODY_TYPES = ['sedan', 'suv', 'truck', 'van', 'coupe', 'hatchback', 'pickup', 'mpv'];
+const ENGINE_TYPES = ['gasoline', 'diesel', 'hybrid', 'electric'];
+const TRANSMISSIONS = ['automatic', 'manual', 'cvt'];
+
 export default function BookVehicleRepair() {
   const {
     control,
@@ -107,9 +111,8 @@ export default function BookVehicleRepair() {
               <TextInput
                 placeholder="e.g. Toyota"
                 placeholderTextColor="#525252"
-                className={`bg-neutral-900/60 text-white p-4 rounded-xl border ${
-                  errors.brand ? "border-red-500" : "border-white/5"
-                }`}
+                className={`bg-neutral-900/60 text-white p-4 rounded-xl border ${errors.brand ? "border-red-500" : "border-white/5"
+                  }`}
                 onChangeText={onChange}
                 value={value}
               />
@@ -127,9 +130,8 @@ export default function BookVehicleRepair() {
               <TextInput
                 placeholder="e.g. Camry"
                 placeholderTextColor="#525252"
-                className={`bg-neutral-900/60 text-white p-4 rounded-xl border ${
-                  errors.model ? "border-red-500" : "border-white/5"
-                }`}
+                className={`bg-neutral-900/60 text-white p-4 rounded-xl border ${errors.model ? "border-red-500" : "border-white/5"
+                  }`}
                 onChangeText={onChange}
                 value={value}
               />
@@ -141,33 +143,88 @@ export default function BookVehicleRepair() {
 
       {/* Specifications */}
       <SectionHeader title="Specifications" />
-      <View className="gap-y-3">
-        {[
-          { field: "body_type", placeholder: "Body type" },
-          { field: "engine_type", placeholder: "Engine type" },
-          { field: "transmission", placeholder: "Transmission" },
-        ].map(({ field, placeholder }) => (
-          <View key={field}>
-            <FieldLabel title={placeholder} />
-            <Controller
-              control={control}
-              name={field}
-              rules={{ required: `${placeholder} is required` }}
-              render={({ field: { onChange, value } }) => (
-                <TextInput
-                  placeholder={placeholder}
-                  placeholderTextColor="#525252"
-                  className={`bg-neutral-900/60 text-white p-4 rounded-xl border ${
-                    (errors as any)[field] ? "border-red-500" : "border-white/5"
-                  }`}
-                  onChangeText={onChange}
-                  value={value}
-                />
-              )}
-            />
-            <FieldError message={(errors as any)[field]?.message} />
-          </View>
-        ))}
+      <View className="gap-y-5">
+
+        {/* Body Type */}
+        <View>
+          <FieldLabel title="Body type" />
+          <Controller
+            control={control}
+            name="body_type"
+            rules={{ required: "Body type is required" }}
+            render={({ field: { onChange, value } }) => (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+                {BODY_TYPES.map((type) => (
+                  <TouchableOpacity
+                    key={type}
+                    onPress={() => onChange(type)}
+                    className={`mr-2 px-4 py-2.5 flex-row items-center justify-center rounded-xl border transition-colors ${value === type ? "bg-emerald-500/20 border-emerald-500/50" : "bg-neutral-900/60 border-white/5"
+                      }`}
+                  >
+                    <Text className={`capitalize font-medium text-sm ${value === type ? "text-emerald-400" : "text-neutral-400"}`}>
+                      {type}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+          />
+          <FieldError message={errors.body_type?.message as string} />
+        </View>
+
+        {/* Engine Type */}
+        <View>
+          <FieldLabel title="Engine type" />
+          <Controller
+            control={control}
+            name="engine_type"
+            rules={{ required: "Engine type is required" }}
+            render={({ field: { onChange, value } }) => (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+                {ENGINE_TYPES.map((type) => (
+                  <TouchableOpacity
+                    key={type}
+                    onPress={() => onChange(type)}
+                    className={`mr-2 px-4 py-2.5 flex-row items-center justify-center rounded-xl border transition-colors ${value === type ? "bg-emerald-500/20 border-emerald-500/50" : "bg-neutral-900/60 border-white/5"
+                      }`}
+                  >
+                    <Text className={`capitalize font-medium text-sm ${value === type ? "text-emerald-400" : "text-neutral-400"}`}>
+                      {type}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+          />
+          <FieldError message={errors.engine_type?.message as string} />
+        </View>
+
+        {/* Transmission */}
+        <View>
+          <FieldLabel title="Transmission" />
+          <Controller
+            control={control}
+            name="transmission"
+            rules={{ required: "Transmission is required" }}
+            render={({ field: { onChange, value } }) => (
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row">
+                {TRANSMISSIONS.map((type) => (
+                  <TouchableOpacity
+                    key={type}
+                    onPress={() => onChange(type)}
+                    className={`mr-2 px-4 py-2.5 flex-row items-center justify-center rounded-xl border transition-colors ${value === type ? "bg-emerald-500/20 border-emerald-500/50" : "bg-neutral-900/60 border-white/5"
+                      }`}
+                  >
+                    <Text className={`capitalize font-medium text-sm ${value === type ? "text-emerald-400" : "text-neutral-400"}`}>
+                      {type}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+            )}
+          />
+          <FieldError message={errors.transmission?.message as string} />
+        </View>
       </View>
 
       {/* Registration Section */}
@@ -183,9 +240,8 @@ export default function BookVehicleRepair() {
               <TextInput
                 placeholder="CHASSIS-000000"
                 placeholderTextColor="#525252"
-                className={`text-white border-b pb-3 ${
-                  errors.chassis_number ? "border-red-500" : "border-white/10"
-                }`}
+                className={`text-white border-b pb-3 ${errors.chassis_number ? "border-red-500" : "border-white/10"
+                  }`}
                 onChangeText={onChange}
                 value={value}
               />

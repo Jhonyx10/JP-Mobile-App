@@ -189,13 +189,13 @@ function BookingCard({
             <View className="p-4 gap-3">
               <View className="flex-row gap-3">
                 <View
-                  className="flex-1 rounded-xl p-3 border border-violet-500/20"
-                  style={{ backgroundColor: "rgba(139,92,246,0.08)" }}
+                  className="flex-1 rounded-xl p-3 border border-emerald-500/20"
+                  style={{ backgroundColor: "rgba(82, 250, 76, 0.36)" }}
                 >
-                  <Text className="text-violet-300/70 text-[10px] uppercase font-semibold mb-1">
+                  <Text className="text-emerald-300/70 text-[10px] uppercase font-semibold mb-1">
                     Reservation fee
                   </Text>
-                  <Text className="text-violet-300 text-lg font-bold">
+                  <Text className="text-emerald-300 text-lg font-bold">
                     ₱{formatCurrency(item.reservation_fee)}
                   </Text>
                 </View>
@@ -239,7 +239,7 @@ function BookingCard({
 
               <View className="flex-row items-center justify-between pt-3 border-t border-white/6">
                 <Text className="text-neutral-500 text-xs">View vehicle details</Text>
-                <View className="flex-row items-center gap-1 bg-violet-500 px-4 py-2.5 rounded-xl">
+                <View className="flex-row items-center gap-1 bg-emerald-500 px-4 py-2.5 rounded-xl">
                   <Text className="text-white text-xs font-bold">Open</Text>
                   <Ionicons name="arrow-forward" size={14} color="#fff" />
                 </View>
@@ -306,7 +306,7 @@ export default function BookingScreen() {
         <Text className="text-neutral-500 text-sm text-center mb-5">
           Check your connection and try again.
         </Text>
-        <Pressable onPress={() => refetch()} className="bg-violet-500 px-5 py-2.5 rounded-xl">
+        <Pressable onPress={() => refetch()} className="bg-emerald-500 px-5 py-2.5 rounded-xl">
           <Text className="text-white font-bold text-sm">Retry</Text>
         </Pressable>
       </View>
@@ -317,7 +317,7 @@ export default function BookingScreen() {
     <View className="mb-2">
       <View className="flex-row justify-between items-start mb-5">
         <View className="flex-1 pr-3">
-          <Text className="text-violet-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
+          <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
             Reservations
           </Text>
           <Text className="text-white text-2xl font-bold tracking-tight">
@@ -329,7 +329,7 @@ export default function BookingScreen() {
         </View>
         <Pressable
           onPress={() => router.push("/(customer)")}
-          className="flex-row items-center gap-1.5 bg-violet-500 px-4 py-2.5 rounded-xl active:opacity-90"
+          className="flex-row items-center gap-1.5 bg-emerald-500 px-4 py-2.5 rounded-xl active:opacity-90"
         >
           <Ionicons name="search" size={16} color="#fff" />
           <Text className="text-white font-bold text-sm">Browse</Text>
@@ -398,7 +398,7 @@ export default function BookingScreen() {
             </Text>
             <Pressable
               onPress={() => router.push("/(customer)")}
-              className="flex-row items-center gap-2 bg-violet-500 py-3 px-6 rounded-xl"
+              className="flex-row items-center gap-2 bg-emerald-500 py-3 px-6 rounded-xl"
             >
               <Ionicons name="car-sport-outline" size={18} color="#fff" />
               <Text className="text-white font-bold text-sm">Browse vehicles</Text>

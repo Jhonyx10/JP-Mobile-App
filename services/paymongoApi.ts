@@ -35,10 +35,17 @@ export interface ConfirmCheckoutResponse {
   vehicle_status?: string;
 }
 
-export const createPaymongoCheckout = async (payload: CheckoutPayload) => {
+export const createPaymongoCheckout = async (payload: CheckoutPayload | FormData) => {
+  const isFormData = payload instanceof FormData;
+  const config = isFormData ? {
+    headers: {},
+    transformRequest: (data: any) => data,
+  } : {};
+
   const response = await api.post<CheckoutResponse>(
     "/paymongo/checkout",
-    payload
+    payload,
+    config
   );
   return response.data;
 };

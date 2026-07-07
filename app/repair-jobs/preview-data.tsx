@@ -95,10 +95,19 @@ export default function PreviewDataScreen() {
   const selectedServices = cachedServices.filter((s: any) =>
     regData?.service_ids?.includes(s.id)
   );
-  const totalEstimatedAmount = selectedServices.reduce(
-    (sum, service) => sum + parseFloat(service.base_price || 0),
-    0
-  );
+
+  let totalEstimatedAmount = 0;
+  selectedServices.forEach((service) => {
+    totalEstimatedAmount += parseFloat(service.base_price || "0");
+    const selectedItemIds = regData?.service_items?.[service.id] || [];
+    if (service.item_category?.inventories && selectedItemIds.length > 0) {
+      service.item_category.inventories.forEach((inv: any) => {
+        if (selectedItemIds.includes(inv.id)) {
+          totalEstimatedAmount += parseFloat(inv.unit_price || "0");
+        }
+      });
+    }
+  });
 
   const handleRegister = () => {
     if (regData) {
@@ -191,16 +200,36 @@ export default function PreviewDataScreen() {
           {selectedServices.map((service) => (
             <View
               key={service.id}
-              className="flex-row justify-between py-3 border-b border-white/5"
+              className="py-3 border-b border-white/5"
             >
-              <Text className="text-white text-[15px]">{service.name}</Text>
-              <Text className="text-neutral-300 font-medium">
-                ₱
-                {Number(service.base_price).toLocaleString("en-PH", {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
-              </Text>
+              <View className="flex-row justify-between">
+                <Text className="text-white text-[15px]">{service.name}</Text>
+                <Text className="text-neutral-300 font-medium">
+                  ₱
+                  {Number(service.base_price).toLocaleString("en-PH", {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </Text>
+              </View>
+              {/* Selected Items */}
+              {(regData?.service_items?.[service.id]?.length ?? 0) > 0 && service.item_category?.inventories && (
+                <View className="mt-2 pl-2">
+                  {service.item_category.inventories
+                    .filter((inv: any) => regData.service_items?.[service.id]?.includes(inv.id))
+                    .map((inv: any) => (
+                      <View key={inv.id} className="flex-row justify-between mt-1.5">
+                        <Text className="text-neutral-400 text-[13px] flex-1 pr-2 align-middle">• {inv.item_name}</Text>
+                        <Text className="text-emerald-300/80 text-[13px] font-medium">
+                          +₱{Number(inv.unit_price).toLocaleString("en-PH", {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}
+                        </Text>
+                      </View>
+                    ))}
+                </View>
+              )}
             </View>
           ))}
         </View>
@@ -223,14 +252,12 @@ export default function PreviewDataScreen() {
       <TouchableOpacity
         onPress={handleRegister}
         disabled={mutation.isPending}
-        className={`p-5 rounded-2xl items-center mb-10 ${
-          mutation.isPending ? "bg-neutral-800" : "bg-emerald-400"
-        }`}
+        className={`p-5 rounded-2xl items-center mb-10 ${mutation.isPending ? "bg-neutral-800" : "bg-emerald-400"
+          }`}
       >
         <Text
-          className={`font-bold text-base ${
-            mutation.isPending ? "text-neutral-500" : "text-black"
-          }`}
+          className={`font-bold text-base ${mutation.isPending ? "text-neutral-500" : "text-black"
+            }`}
         >
           {mutation.isPending ? "Registering..." : "Confirm and register"}
         </Text>

@@ -1,4 +1,5 @@
 import { RepairJob } from "@/types/repair";
+import type { RepairRating } from "@/types/rating";
 import type { WorkerDashboard } from "@/types/workerDashboard";
 import { api } from "./api";
 import { tokenStorage } from './tokenStorage';
@@ -72,6 +73,18 @@ export const completeRepairService = async (
 ): Promise<RepairJob> => {
     const { data } = await api.patch<RepairJob>(
         `/repair-jobs/${repairJobId}/services/${repairJobServiceId}/complete`
+    );
+    return data;
+};
+
+export const rateRepairJob = async (payload: {
+    repair_id: number;
+    rating: number;
+    comment?: string | null;
+}): Promise<RepairRating> => {
+    const { data } = await api.post<RepairRating>(
+        "/rate/repair-job",
+        payload
     );
     return data;
 };

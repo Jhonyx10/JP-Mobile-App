@@ -1,13 +1,16 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { Text, View, ActivityIndicator, ScrollView, Image, Pressable, Alert } from "react-native";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { getRepairID, startRepairService, completeRepairService } from "@/services/repairs";
+import { getRepairID, startRepairService, completeRepairService, rateRepairJob } from "@/services/repairs";
 import { createRepairDownPaymentCheckout } from "@/services/paymongoApi";
 import { getEcho, disconnectEcho } from "@/services/echo";
 import DetailBackButton from "@/components/navigation/DetailBackButton";
+import RatingModal from "@/components/RatingModal";
+import StatusModal from "@/components/StatusModal";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
+import { Ionicons } from "@expo/vector-icons";
 
 // Ordered to match the real lifecycle in RepairJobStatus — used to drive the tracker.
 // Cancelled sits outside the sequence since it can happen at any point, not at the end of it.
@@ -82,15 +85,13 @@ function StatusTracker({ status }: { status: string }) {
           return (
             <View key={step.key} className="flex-row items-center flex-1">
               <View
-                className={`w-2.5 h-2.5 rounded-full ${
-                  isDone ? "bg-emerald-400" : "bg-neutral-700"
-                }`}
+                className={`w-2.5 h-2.5 rounded-full ${isDone ? "bg-emerald-400" : "bg-neutral-700"
+                  }`}
               />
               {!isLast && (
                 <View
-                  className={`flex-1 h-[1.5px] ${
-                    i < currentIndex ? "bg-emerald-400" : "bg-neutral-700"
-                  }`}
+                  className={`flex-1 h-[1.5px] ${i < currentIndex ? "bg-emerald-400" : "bg-neutral-700"
+                    }`}
                 />
               )}
             </View>
@@ -101,9 +102,8 @@ function StatusTracker({ status }: { status: string }) {
         {JOB_STEPS.map((step, i) => (
           <Text
             key={step.key}
-            className={`text-[10px] font-medium ${
-              i <= currentIndex ? "text-emerald-400" : "text-neutral-600"
-            } ${i === 0 ? "text-left" : i === JOB_STEPS.length - 1 ? "text-right" : "text-center"}`}
+            className={`text-[10px] font-medium ${i <= currentIndex ? "text-emerald-400" : "text-neutral-600"
+              } ${i === 0 ? "text-left" : i === JOB_STEPS.length - 1 ? "text-right" : "text-center"}`}
             style={{ flex: i === 0 || i === JOB_STEPS.length - 1 ? undefined : 1 }}
           >
             {step.label}
@@ -123,6 +123,9 @@ export default function RepairJobDetails() {
   const id = Number(params.id);
   const isWorker = user?.role === "worker";
   const workerId = user?.id;
+  const [ratingModalVisible, setRatingModalVisible] = useState(false);
+  const [ratingSuccessVisible, setRatingSuccessVisible] = useState(false);
+  const [ratingModalKey, setRatingModalKey] = useState(0);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["repairJob", id],
@@ -217,6 +220,33 @@ export default function RepairJobDetails() {
     },
   });
 
+  const rateRepairMutation = useMutation({
+    mutationFn: (payload: { rating: number; comment: string }) =>
+      rateRepairJob({
+        repair_id: id,
+        rating: payload.rating,
+        comment: payload.comment || null,
+      }),
+    onSuccess: (rating) => {
+      queryClient.setQueryData(["repairJob", id], (current: any) =>
+        current ? { ...current, rating } : current
+      );
+      queryClient.invalidateQueries({ queryKey: ["repairJob", id] });
+      queryClient.invalidateQueries({ queryKey: ["my-repairs"] });
+      setRatingModalVisible(false);
+      setRatingModalKey((current) => current + 1);
+      setRatingSuccessVisible(true);
+    },
+    onError: (mutationError: any) => {
+      const message =
+        mutationError?.response?.data?.message ||
+        mutationError?.response?.data?.errors?.repair_id?.[0] ||
+        mutationError?.response?.data?.errors?.rating?.[0] ||
+        "Unable to submit your rating.";
+      Alert.alert("Rating failed", message);
+    },
+  });
+
   const serviceActionPending =
     startServiceMutation.isPending || completeServiceMutation.isPending;
 
@@ -233,6 +263,9 @@ export default function RepairJobDetails() {
   const downPaymentAmount = Math.round(totalAmount * 0.3 * 100) / 100;
   const canPayDownPayment = invoice?.status === "unpaid" && totalAmount > 0;
   const invoiceStyle = getInvoiceStyle(invoice?.status ?? "");
+  const canRateRepair =
+    !isWorker && data?.status === "completed" && !data?.rating;
+  const existingRating = data?.rating;
 
   if (isLoading)
     return (
@@ -271,249 +304,330 @@ export default function RepairJobDetails() {
         className="flex-1"
         contentContainerStyle={{ padding: 20, paddingBottom: 48 + insets.bottom }}
       >
-      {/* Ticket header */}
-      <View>
-        <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
-          Repair ticket
-        </Text>
-        <Text className="text-white text-3xl font-bold tracking-tight">#{data?.id}</Text>
-        <StatusTracker status={data?.status} />
-      </View>
-
-      {isWorker ? (
-        <View className="bg-neutral-900/60 rounded-3xl border border-white/5 p-4 mt-6">
-          <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-2">
-            Customer
+        {/* Ticket header */}
+        <View>
+          <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
+            Repair ticket
           </Text>
-          <Text className="text-white text-lg font-bold">
-            {data?.vehicle?.user?.name ?? "Unknown customer"}
-          </Text>
-          {data?.vehicle?.user?.email ? (
-            <Text className="text-neutral-500 text-sm mt-1">{data.vehicle.user.email}</Text>
-          ) : null}
+          <Text className="text-white text-3xl font-bold tracking-tight">#{data?.id}</Text>
+          <StatusTracker status={data?.status} />
         </View>
-      ) : null}
 
-      {/* Vehicle card */}
-      <View className="bg-neutral-900/60 rounded-3xl border border-white/5 overflow-hidden mt-6">
-        <Image
-          source={{ uri: data?.vehicle.image_url }}
-          className="w-full h-44"
-          resizeMode="cover"
-        />
-        <View className="p-4">
-          <Text className="text-white text-lg font-bold">
-            {data?.vehicle.brand} {data?.vehicle.model}
-          </Text>
-          <View className="flex-row items-center gap-2 mt-3">
-            <View className="bg-black border border-dashed border-white/15 px-3 py-1.5 rounded-lg">
-              <Text className="text-emerald-400 text-xs font-semibold tracking-widest">
-                {data?.vehicle.plate_number}
-              </Text>
-            </View>
-            <Text className="text-neutral-500 text-xs">{data?.vehicle.body_type}</Text>
-          </View>
-          <Text className="text-neutral-600 text-[11px] mt-3">
-            Chassis {data?.vehicle.chassis_number}
-          </Text>
-        </View>
-      </View>
-
-      {/* Services */}
-      <Text className="text-neutral-500 text-[11px] font-semibold tracking-[2px] uppercase mt-8 mb-3">
-        Services
-      </Text>
-      <View className="gap-2">
-        {data?.services?.map((service: any) => {
-          const style = getServiceStyle(service.pivot.status);
-          const assignedWorkers = getAssignedWorkerNames(service);
-          const assignedToMe = isServiceAssignedToWorker(service, workerId);
-          const canShowStartButton =
-            isWorker &&
-            assignedToMe &&
-            ["assigned", "pending"].includes(service.pivot.status);
-          const canShowCompleteButton =
-            isWorker && assignedToMe && service.pivot.status === "in_progress";
-          const anotherServiceInProgress =
-            inProgressServiceId != null && inProgressServiceId !== service.pivot.id;
-          const isStarting =
-            startServiceMutation.isPending &&
-            startServiceMutation.variables === service.pivot.id;
-          const isCompleting =
-            completeServiceMutation.isPending &&
-            completeServiceMutation.variables === service.pivot.id;
-
-          return (
-            <View
-              key={service.id}
-              className="bg-neutral-900/60 rounded-2xl border border-white/5 p-4"
-            >
-              <View className="flex-row justify-between items-start">
-                <View className="flex-1 pr-3">
-                  <Text className="text-white font-medium text-[15px]">{service.name}</Text>
-                  <Text className="text-neutral-500 text-xs mt-0.5">
-                    {service.required_worker_type.name.replace("_", " ")}
-                  </Text>
-                  {assignedWorkers.length > 0 && (
-                    <Text className="text-indigo-300 text-xs mt-1.5">
-                      Assigned: {assignedWorkers.join(", ")}
-                    </Text>
-                  )}
-                </View>
-                <Text className="text-white font-semibold text-[15px]">
-                  ₱{Number(service.pivot.actual_price).toLocaleString("en-PH", {
-                    minimumFractionDigits: 2,
-                    maximumFractionDigits: 2,
-                  })}
-                </Text>
-              </View>
-              <View className={`self-start px-2 py-1 rounded-md mt-2 ${style.bg}`}>
-                <Text className={`text-[10px] font-semibold uppercase tracking-wide ${style.text}`}>
-                  {service.pivot.status.replace("_", " ")}
-                </Text>
-              </View>
-
-              {canShowStartButton ? (
-                <Pressable
-                  onPress={() => startServiceMutation.mutate(service.pivot.id)}
-                  disabled={anotherServiceInProgress || serviceActionPending}
-                  className={`mt-3 py-3 rounded-xl items-center justify-center ${
-                    anotherServiceInProgress || serviceActionPending
-                      ? "bg-neutral-800"
-                      : "bg-emerald-500"
-                  }`}
-                >
-                  {isStarting ? (
-                    <ActivityIndicator color="#020617" />
-                  ) : (
-                    <Text
-                      className={`text-sm font-bold ${
-                        anotherServiceInProgress ? "text-neutral-500" : "text-slate-950"
-                      }`}
-                    >
-                      {anotherServiceInProgress
-                        ? "Another service in progress"
-                        : "Start work"}
-                    </Text>
-                  )}
-                </Pressable>
-              ) : null}
-
-              {canShowCompleteButton ? (
-                <Pressable
-                  onPress={() => completeServiceMutation.mutate(service.pivot.id)}
-                  disabled={serviceActionPending}
-                  className={`mt-3 py-3 rounded-xl items-center justify-center border ${
-                    serviceActionPending
-                      ? "bg-neutral-800 border-neutral-700"
-                      : "bg-emerald-500/15 border-emerald-400"
-                  }`}
-                >
-                  {isCompleting ? (
-                    <ActivityIndicator color="#34d399" />
-                  ) : (
-                    <Text
-                      className={`text-sm font-bold ${
-                        serviceActionPending ? "text-neutral-500" : "text-emerald-400"
-                      }`}
-                    >
-                      Mark complete
-                    </Text>
-                  )}
-                </Pressable>
-              ) : null}
-            </View>
-          );
-        })}
-      </View>
-
-      {/* Invoice */}
-      {!isWorker ? (
-        <>
-      <Text className="text-neutral-500 text-[11px] font-semibold tracking-[2px] uppercase mt-8 mb-3">
-        Invoice
-      </Text>
-      {invoice ? (
-        <View className="bg-neutral-900/60 rounded-3xl border border-white/5 p-5">
-          <View className="flex-row justify-between items-center mb-4">
-            <Text className="text-neutral-500 text-xs tracking-wide">
-              {invoice.invoice_number}
-            </Text>
-            <View className={`px-2.5 py-1 rounded-full ${invoiceStyle.bg}`}>
-              <Text
-                className={`text-[10px] font-semibold uppercase tracking-wide ${invoiceStyle.text}`}
+        {!isWorker && data?.status === "completed" ? (
+          <View className="mt-6">
+            {canRateRepair ? (
+              <Pressable
+                onPress={() => setRatingModalVisible(true)}
+                className="bg-amber-500/15 border border-amber-400/40 rounded-2xl px-4 py-4 flex-row items-center justify-between"
               >
-                {invoice.status.replace("_", " ")}
-              </Text>
-            </View>
-          </View>
-
-          {invoice.notes ? (
-            <Text className="text-neutral-500 text-xs leading-5 mb-4">
-              {invoice.notes}
-            </Text>
-          ) : null}
-
-          <View className="flex-row justify-between py-2 border-b border-white/5">
-            <Text className="text-neutral-400 text-sm">Labor</Text>
-            <Text className="text-neutral-200 text-sm">
-              ₱{formatCurrency(invoice.labor_cost)}
-            </Text>
-          </View>
-
-          <View className="flex-row justify-between py-2 border-b border-white/5">
-            <Text className="text-neutral-400 text-sm">Estimated total</Text>
-            <Text className="text-neutral-200 text-sm">
-              ₱{formatCurrency(invoice.total_amount)}
-            </Text>
-          </View>
-
-          <View className="flex-row justify-between py-2 border-b border-white/5">
-            <Text className="text-neutral-400 text-sm">Down payment (30%)</Text>
-            <Text className="text-amber-400 text-sm font-semibold">
-              ₱{formatCurrency(downPaymentAmount)}
-            </Text>
-          </View>
-
-          <View className="flex-row justify-between items-center pt-4 mt-1">
-            <Text className="text-white font-bold text-base">Amount due</Text>
-            <Text className="text-emerald-400 font-bold text-2xl">
-              ₱{formatCurrency(amountDue)}
-            </Text>
-          </View>
-
-          {canPayDownPayment ? (
-            <Pressable
-              onPress={() => downPaymentMutation.mutate()}
-              disabled={downPaymentMutation.isPending}
-              className="mt-5 bg-emerald-500 py-3.5 rounded-xl items-center justify-center"
-            >
-              {downPaymentMutation.isPending ? (
-                <ActivityIndicator color="#020617" />
-              ) : (
-                <Text className="text-sm font-bold text-slate-950">
-                  Pay down payment (₱{formatCurrency(downPaymentAmount)})
+                <View className="flex-1 pr-3">
+                  <Text className="text-amber-300 font-bold text-sm">Rate this repair</Text>
+                  <Text className="text-neutral-500 text-xs mt-1">
+                    Tell us how your completed repair went.
+                  </Text>
+                </View>
+                <Ionicons name="star" size={22} color="#fbbf24" />
+              </Pressable>
+            ) : existingRating ? (
+              <View className="bg-neutral-900/60 rounded-2xl border border-white/5 p-4">
+                <Text className="text-neutral-500 text-[11px] font-semibold tracking-[2px] uppercase mb-2">
+                  Your rating
                 </Text>
-              )}
-            </Pressable>
-          ) : invoice.status === "partially_paid" ? (
-            <View className="mt-5 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3">
-              <Text className="text-amber-400 text-xs text-center">
-                Down payment received. Remaining balance: ₱{formatCurrency(amountDue)}
-              </Text>
+                <View className="flex-row items-center gap-1 mb-2">
+                  {Array.from({ length: 5 }, (_, index) => (
+                    <Ionicons
+                      key={index}
+                      name={index < existingRating.rating ? "star" : "star-outline"}
+                      size={18}
+                      color={index < existingRating.rating ? "#fbbf24" : "#475569"}
+                    />
+                  ))}
+                  <Text className="text-white font-semibold text-sm ml-2">
+                    {existingRating.rating}/5
+                  </Text>
+                </View>
+                {existingRating.comment ? (
+                  <Text className="text-neutral-400 text-sm leading-5">
+                    {existingRating.comment}
+                  </Text>
+                ) : null}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {isWorker ? (
+          <View className="bg-neutral-900/60 rounded-3xl border border-white/5 p-4 mt-6">
+            <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-2">
+              Customer
+            </Text>
+            <Text className="text-white text-lg font-bold">
+              {data?.vehicle?.user?.name ?? "Unknown customer"}
+            </Text>
+            {data?.vehicle?.user?.email ? (
+              <Text className="text-neutral-500 text-sm mt-1">{data.vehicle.user.email}</Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Vehicle card */}
+        <View className="bg-neutral-900/60 rounded-3xl border border-white/5 overflow-hidden mt-6">
+          <Image
+            source={{ uri: data?.vehicle.image_url }}
+            className="w-full h-44"
+            resizeMode="cover"
+          />
+          <View className="p-4">
+            <Text className="text-white text-lg font-bold">
+              {data?.vehicle.brand} {data?.vehicle.model}
+            </Text>
+            <View className="flex-row items-center gap-2 mt-3">
+              <View className="bg-black border border-dashed border-white/15 px-3 py-1.5 rounded-lg">
+                <Text className="text-emerald-400 text-xs font-semibold tracking-widest">
+                  {data?.vehicle.plate_number}
+                </Text>
+              </View>
+              <Text className="text-neutral-500 text-xs">{data?.vehicle.body_type}</Text>
             </View>
-          ) : null}
+            <Text className="text-neutral-600 text-[11px] mt-3">
+              Chassis {data?.vehicle.chassis_number}
+            </Text>
+          </View>
         </View>
-      ) : (
-        <View className="bg-neutral-900/60 rounded-3xl border border-white/5 p-5">
-          <Text className="text-neutral-500 text-sm text-center">
-            No invoice has been generated for this repair job yet.
-          </Text>
+
+        {/* Services */}
+        <Text className="text-neutral-500 text-[11px] font-semibold tracking-[2px] uppercase mt-8 mb-3">
+          Services
+        </Text>
+        <View className="gap-2">
+          {data?.services?.map((service: any) => {
+            const style = getServiceStyle(service.pivot.status);
+            const assignedWorkers = getAssignedWorkerNames(service);
+            const assignedToMe = isServiceAssignedToWorker(service, workerId);
+            const canShowStartButton =
+              isWorker &&
+              assignedToMe &&
+              ["assigned", "pending"].includes(service.pivot.status);
+            const canShowCompleteButton =
+              isWorker && assignedToMe && service.pivot.status === "in_progress";
+            const anotherServiceInProgress =
+              inProgressServiceId != null && inProgressServiceId !== service.pivot.id;
+            const isStarting =
+              startServiceMutation.isPending &&
+              startServiceMutation.variables === service.pivot.id;
+            const isCompleting =
+              completeServiceMutation.isPending &&
+              completeServiceMutation.variables === service.pivot.id;
+
+            const repairJobService = data?.repair_job_services?.find(
+              (rjs: any) => rjs.id === service.pivot.id
+            );
+            const hasItems = repairJobService?.items?.length > 0;
+
+            return (
+              <View
+                key={service.id}
+                className="bg-neutral-900/60 rounded-2xl border border-white/5 p-4"
+              >
+                <View className="flex-row justify-between items-start">
+                  <View className="flex-1 pr-3">
+                    <Text className="text-white font-medium text-[15px]">{service.name}</Text>
+                    <Text className="text-neutral-500 text-xs mt-0.5">
+                      {service.required_worker_type.name.replace("_", " ")}
+                    </Text>
+                    {assignedWorkers.length > 0 && (
+                      <Text className="text-indigo-300 text-xs mt-1.5">
+                        Assigned: {assignedWorkers.join(", ")}
+                      </Text>
+                    )}
+                  </View>
+                  <Text className="text-white font-semibold text-[15px]">
+                    ₱{Number(service.pivot.actual_price).toLocaleString("en-PH", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}
+                  </Text>
+                </View>
+                <View className={`self-start px-2 py-1 rounded-md mt-2 ${style.bg}`}>
+                  <Text className={`text-[10px] font-semibold uppercase tracking-wide ${style.text}`}>
+                    {service.pivot.status.replace("_", " ")}
+                  </Text>
+                </View>
+
+                {hasItems && (
+                  <View className="mt-4 pt-3 border-t border-white/5 gap-2">
+                    <Text className="text-neutral-500 text-[10px] font-semibold tracking-widest uppercase mb-1">
+                      Chosen items
+                    </Text>
+                    {repairJobService.items.map((item: any) => (
+                      <View key={item.id} className="flex-row justify-between items-center bg-black/40 rounded-lg p-2.5">
+                        <View className="flex-1 pr-3">
+                          <Text className="text-neutral-300 text-xs font-medium">
+                            {item.inventory?.item_name ?? "Unknown item"}
+                          </Text>
+                        </View>
+                        <Text className="text-neutral-400 text-xs font-semibold">
+                          ₱{formatCurrency(item.unit_price)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                )}
+
+                {canShowStartButton ? (
+                  <Pressable
+                    onPress={() => startServiceMutation.mutate(service.pivot.id)}
+                    disabled={anotherServiceInProgress || serviceActionPending}
+                    className={`mt-3 py-3 rounded-xl items-center justify-center ${anotherServiceInProgress || serviceActionPending
+                        ? "bg-neutral-800"
+                        : "bg-emerald-500"
+                      }`}
+                  >
+                    {isStarting ? (
+                      <ActivityIndicator color="#020617" />
+                    ) : (
+                      <Text
+                        className={`text-sm font-bold ${anotherServiceInProgress ? "text-neutral-500" : "text-slate-950"
+                          }`}
+                      >
+                        {anotherServiceInProgress
+                          ? "Another service in progress"
+                          : "Start work"}
+                      </Text>
+                    )}
+                  </Pressable>
+                ) : null}
+
+                {canShowCompleteButton ? (
+                  <Pressable
+                    onPress={() => completeServiceMutation.mutate(service.pivot.id)}
+                    disabled={serviceActionPending}
+                    className={`mt-3 py-3 rounded-xl items-center justify-center border ${serviceActionPending
+                        ? "bg-neutral-800 border-neutral-700"
+                        : "bg-emerald-500/15 border-emerald-400"
+                      }`}
+                  >
+                    {isCompleting ? (
+                      <ActivityIndicator color="#34d399" />
+                    ) : (
+                      <Text
+                        className={`text-sm font-bold ${serviceActionPending ? "text-neutral-500" : "text-emerald-400"
+                          }`}
+                      >
+                        Mark complete
+                      </Text>
+                    )}
+                  </Pressable>
+                ) : null}
+              </View>
+            );
+          })}
         </View>
-      )}
-        </>
-      ) : null}
+
+        {/* Invoice */}
+        {!isWorker ? (
+          <>
+            <Text className="text-neutral-500 text-[11px] font-semibold tracking-[2px] uppercase mt-8 mb-3">
+              Invoice
+            </Text>
+            {invoice ? (
+              <View className="bg-neutral-900/60 rounded-3xl border border-white/5 p-5">
+                <View className="flex-row justify-between items-center mb-4">
+                  <Text className="text-neutral-500 text-xs tracking-wide">
+                    {invoice.invoice_number}
+                  </Text>
+                  <View className={`px-2.5 py-1 rounded-full ${invoiceStyle.bg}`}>
+                    <Text
+                      className={`text-[10px] font-semibold uppercase tracking-wide ${invoiceStyle.text}`}
+                    >
+                      {invoice.status.replace("_", " ")}
+                    </Text>
+                  </View>
+                </View>
+
+                {invoice.notes ? (
+                  <Text className="text-neutral-500 text-xs leading-5 mb-4">
+                    {invoice.notes}
+                  </Text>
+                ) : null}
+
+                <View className="flex-row justify-between py-2 border-b border-white/5">
+                  <Text className="text-neutral-400 text-sm">Labor</Text>
+                  <Text className="text-neutral-200 text-sm">
+                    ₱{formatCurrency(invoice.labor_cost)}
+                  </Text>
+                </View>
+
+                <View className="flex-row justify-between py-2 border-b border-white/5">
+                  <Text className="text-neutral-400 text-sm">Estimated total</Text>
+                  <Text className="text-neutral-200 text-sm">
+                    ₱{formatCurrency(invoice.total_amount)}
+                  </Text>
+                </View>
+
+                <View className="flex-row justify-between py-2 border-b border-white/5">
+                  <Text className="text-neutral-400 text-sm">Down payment (30%)</Text>
+                  <Text className="text-amber-400 text-sm font-semibold">
+                    ₱{formatCurrency(downPaymentAmount)}
+                  </Text>
+                </View>
+
+                <View className="flex-row justify-between items-center pt-4 mt-1">
+                  <Text className="text-white font-bold text-base">Amount due</Text>
+                  <Text className="text-emerald-400 font-bold text-2xl">
+                    ₱{formatCurrency(amountDue)}
+                  </Text>
+                </View>
+
+                {canPayDownPayment ? (
+                  <Pressable
+                    onPress={() => downPaymentMutation.mutate()}
+                    disabled={downPaymentMutation.isPending}
+                    className="mt-5 bg-emerald-500 py-3.5 rounded-xl items-center justify-center"
+                  >
+                    {downPaymentMutation.isPending ? (
+                      <ActivityIndicator color="#020617" />
+                    ) : (
+                      <Text className="text-sm font-bold text-slate-950">
+                        Pay down payment (₱{formatCurrency(downPaymentAmount)})
+                      </Text>
+                    )}
+                  </Pressable>
+                ) : invoice.status === "partially_paid" ? (
+                  <View className="mt-5 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3">
+                    <Text className="text-amber-400 text-xs text-center">
+                      Down payment received. Remaining balance: ₱{formatCurrency(amountDue)}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : (
+              <View className="bg-neutral-900/60 rounded-3xl border border-white/5 p-5">
+                <Text className="text-neutral-500 text-sm text-center">
+                  No invoice has been generated for this repair job yet.
+                </Text>
+              </View>
+            )}
+          </>
+        ) : null}
       </ScrollView>
+
+      <RatingModal
+        key={ratingModalKey}
+        visible={ratingModalVisible}
+        loading={rateRepairMutation.isPending}
+        onClose={() => setRatingModalVisible(false)}
+        onSubmit={(payload) => rateRepairMutation.mutate(payload)}
+      />
+
+      <StatusModal
+        visible={ratingSuccessVisible}
+        variant="success"
+        title="Thanks for your feedback"
+        message="Your rating has been submitted successfully."
+        buttonLabel="Done"
+        onDismiss={() => setRatingSuccessVisible(false)}
+      />
     </View>
   );
 }

@@ -197,6 +197,29 @@ function RepairCard({
             </Text>
 
             <MiniProgress status={item.status} />
+
+            {item.status === "completed" && (
+              item.rating ? (
+                <View className="flex-row items-center gap-1 mt-2.5">
+                  {Array.from({ length: 5 }, (_, idx) => (
+                    <Ionicons
+                      key={idx}
+                      name={idx < item.rating!.rating ? "star" : "star-outline"}
+                      size={13}
+                      color={idx < item.rating!.rating ? "#fbbf24" : "#475569"}
+                    />
+                  ))}
+                  <Text className="text-amber-400 text-[11px] font-bold ml-1.5">
+                    {item.rating.rating}/5
+                  </Text>
+                </View>
+              ) : (
+                <View className="flex-row items-center gap-1.5 mt-2.5 self-start px-2 py-0.5 rounded bg-neutral-800/60">
+                  <Ionicons name="star-outline" size={11} color="#a3a3a3" />
+                  <Text className="text-neutral-400 text-[10px] font-bold uppercase">Not rated yet</Text>
+                </View>
+              )
+            )}
           </View>
         </View>
 
@@ -235,7 +258,7 @@ function RepairCard({
                 ₱{formatCurrency(item.total_estimated_cost)}
               </Text>
             </View>
-            <View className="flex-row items-center gap-1 bg-amber-400 px-4 py-2.5 rounded-xl">
+            <View className="flex-row items-center gap-1 bg-emerald-400 px-4 py-2.5 rounded-xl">
               <Text className="text-black text-xs font-bold">Details</Text>
               <Ionicons name="chevron-forward" size={14} color="#000" />
             </View>
@@ -316,7 +339,7 @@ export default function TabTwoScreen() {
     <View className="mb-2">
       <View className="flex-row justify-between items-start mb-5">
         <View className="flex-1 pr-3">
-          <Text className="text-amber-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
+          <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
             Workshop
           </Text>
           <Text className="text-white text-2xl font-bold tracking-tight">

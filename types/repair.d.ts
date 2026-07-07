@@ -76,6 +76,15 @@ interface Invoice {
   updated_at: string;
 }
 
+interface RepairRating {
+  id: number;
+  repair_id: number;
+  rating: number;
+  comment: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface RepairJob {
   id: number;
   vehicle_id: number;
@@ -87,6 +96,8 @@ export interface RepairJob {
   updated_at: string;
   vehicle: Vehicle;
   services: Service[] | null;
+  repair_job_services?: any[] | null;
   invoice: Invoice | null;
+  rating?: RepairRating | null;
 }
 

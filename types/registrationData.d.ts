@@ -10,4 +10,5 @@ export interface StoredRepairRegistrationData {
     status: string;
     image_url: string;
     service_ids: number[] | null;
+    service_items?: Record<number, number[]>;
 }
