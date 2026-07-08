@@ -7,6 +7,7 @@ import {
   Image,
   Text,
   View,
+  ScrollView,
 } from "react-native";
 import { useRouter } from "expo-router";
 import Animated, { FadeInDown } from "react-native-reanimated";
@@ -19,6 +20,16 @@ import { getMyRepairs } from "@/services/repairs";
 import { RepairJob } from "@/types/repair";
 
 const JOB_STEPS = ["pending", "confirmed", "assigned", "in_progress", "completed"];
+
+const FILTER_OPTIONS = [
+  { key: "all", label: "All" },
+  { key: "pending", label: "Pending" },
+  { key: "confirmed", label: "Confirmed" },
+  { key: "assigned", label: "Assigned" },
+  { key: "in_progress", label: "In Progress" },
+  { key: "completed", label: "Completed" },
+  { key: "cancelled", label: "Cancelled" },
+];
 
 const statusConfig: Record<
   string,
@@ -135,6 +146,34 @@ function StatPill({
       </Text>
       <Text className="text-neutral-500 text-[11px] mt-0.5">{label}</Text>
     </View>
+  );
+}
+
+function FilterChip({
+  label,
+  active,
+  onPress,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      className={`px-3.5 py-2 rounded-full mr-2 border ${
+        active
+          ? "bg-emerald-400 border-emerald-400"
+          : "bg-neutral-900/80 border-white/6"
+      }`}
+      style={!active ? { borderColor: "rgba(255,255,255,0.06)" } : undefined}
+    >
+      <Text
+        className={`text-xs font-bold ${active ? "text-black" : "text-neutral-400"}`}
+      >
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -273,6 +312,7 @@ export default function TabTwoScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
 
   const {
     data: repairs = [],
@@ -291,6 +331,11 @@ export default function TabTwoScreen() {
     const completed = repairs.filter((r) => r.status === "completed").length;
     return { total: repairs.length, active, completed };
   }, [repairs]);
+
+  const filteredRepairs = useMemo(() => {
+    if (statusFilter === "all") return repairs;
+    return repairs.filter((r) => r.status === statusFilter);
+  }, [repairs, statusFilter]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -359,11 +404,29 @@ export default function TabTwoScreen() {
       </View>
 
       {repairs.length > 0 && (
-        <View className="flex-row gap-3 mb-5">
-          <StatPill label="Total jobs" value={stats.total} accent="#fbbf24" />
-          <StatPill label="Active" value={stats.active} accent="#38bdf8" />
-          <StatPill label="Completed" value={stats.completed} accent="#34d399" />
-        </View>
+        <>
+          <View className="flex-row gap-3 mb-5">
+            <StatPill label="Total jobs" value={stats.total} accent="#fbbf24" />
+            <StatPill label="Active" value={stats.active} accent="#38bdf8" />
+            <StatPill label="Completed" value={stats.completed} accent="#34d399" />
+          </View>
+
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingRight: 8 }}
+            className="mb-5 -mx-0"
+          >
+            {FILTER_OPTIONS.map((option) => (
+              <FilterChip
+                key={option.key}
+                label={option.label}
+                active={statusFilter === option.key}
+                onPress={() => setStatusFilter(option.key)}
+              />
+            ))}
+          </ScrollView>
+        </>
       )}
     </View>
   );
@@ -371,7 +434,7 @@ export default function TabTwoScreen() {
   return (
     <View className="flex-1 bg-black" style={{ paddingTop: insets.top }}>
       <FlatList
-        data={repairs}
+        data={filteredRepairs}
         keyExtractor={(item) => item.id.toString()}
         renderItem={({ item, index }) => (
           <RepairCard
@@ -384,7 +447,7 @@ export default function TabTwoScreen() {
         contentContainerStyle={{
           paddingHorizontal: 20,
           paddingBottom: 28,
-          flexGrow: repairs.length === 0 ? 1 : undefined,
+          flexGrow: filteredRepairs.length === 0 ? 1 : undefined,
         }}
         refreshControl={
           <RefreshControl
@@ -407,19 +470,37 @@ export default function TabTwoScreen() {
                 marginBottom: 16,
               }}
             >
-              <Ionicons name="construct" size={32} color="#fbbf24" />
+              <Ionicons
+                name={repairs.length === 0 ? "construct" : "filter-outline"}
+                size={32}
+                color="#fbbf24"
+              />
             </LinearGradient>
-            <Text className="text-white text-lg font-bold mb-1.5">No repairs yet</Text>
-            <Text className="text-neutral-500 text-sm text-center mb-6 leading-5">
-              Book your first vehicle repair or maintenance to get started.
+            <Text className="text-white text-lg font-bold mb-1.5">
+              {repairs.length === 0 ? "No repairs yet" : "No matching repairs"}
             </Text>
-            <Pressable
-              onPress={() => router.push("/repair-jobs/book-repair")}
-              className="flex-row items-center gap-2 bg-emerald-400 py-3 px-6 rounded-xl"
-            >
-              <Ionicons name="calendar-outline" size={18} color="#000" />
-              <Text className="text-black font-bold text-sm">Book a repair</Text>
-            </Pressable>
+            <Text className="text-neutral-500 text-sm text-center mb-6 leading-5">
+              {repairs.length === 0
+                ? "Book your first vehicle repair or maintenance to get started."
+                : "Try a different status filter to see more repairs."}
+            </Text>
+            {repairs.length === 0 ? (
+              <Pressable
+                onPress={() => router.push("/repair-jobs/book-repair")}
+                className="flex-row items-center gap-2 bg-emerald-400 py-3 px-6 rounded-xl"
+              >
+                <Ionicons name="calendar-outline" size={18} color="#000" />
+                <Text className="text-black font-bold text-sm">Book a repair</Text>
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => setStatusFilter("all")}
+                className="flex-row items-center gap-2 bg-neutral-800 py-3 px-6 rounded-xl"
+              >
+                <Ionicons name="refresh-outline" size={18} color="#fff" />
+                <Text className="text-white font-bold text-sm">Clear filter</Text>
+              </Pressable>
+            )}
           </View>
         }
       />

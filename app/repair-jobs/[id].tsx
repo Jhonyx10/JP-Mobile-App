@@ -3,11 +3,14 @@ import { Text, View, ActivityIndicator, ScrollView, Image, Pressable, Alert } fr
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { getRepairID, startRepairService, completeRepairService, rateRepairJob } from "@/services/repairs";
-import { createRepairDownPaymentCheckout } from "@/services/paymongoApi";
+import { createRepairDownPaymentCheckout, createRepairFinalPaymentCheckout } from "@/services/paymongoApi";
+import { logRepairItemsUsed } from "@/services/inventory";
 import { getEcho, disconnectEcho } from "@/services/echo";
 import DetailBackButton from "@/components/navigation/DetailBackButton";
 import RatingModal from "@/components/RatingModal";
 import StatusModal from "@/components/StatusModal";
+import LogItemsUsedModal from "@/components/LogItemsUsedModal"
+import SelectItemsToLogModal from "@/components/SelectItemsToLogModal"
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "@/context/AuthContext";
 import { Ionicons } from "@expo/vector-icons";
@@ -127,6 +130,17 @@ export default function RepairJobDetails() {
   const [ratingSuccessVisible, setRatingSuccessVisible] = useState(false);
   const [ratingModalKey, setRatingModalKey] = useState(0);
 
+  // "Add more" (items already exist) — quantity-only against existing inventory_ids.
+  const [logItemsServiceId, setLogItemsServiceId] = useState<number | null>(null);
+  const [logItemsServiceName, setLogItemsServiceName] = useState<string>("");
+  const [logItemsChosenItems, setLogItemsChosenItems] = useState<
+    { inventoryId: number; name: string; unit?: string }[]
+  >([]);
+
+  // First-time log for a service with no items yet — needs the full picker.
+  const [selectItemsServiceId, setSelectItemsServiceId] = useState<number | null>(null);
+  const [selectItemsServiceName, setSelectItemsServiceName] = useState<string>("");
+
   const { data, isLoading, error } = useQuery({
     queryKey: ["repairJob", id],
     queryFn: () => getRepairID({ id }),
@@ -176,13 +190,37 @@ export default function RepairJobDetails() {
         });
         return;
       }
-
       Alert.alert("Gateway Error", "Could not initialize payment session.");
     },
     onError: (mutationError: any) => {
       const message =
         mutationError?.response?.data?.error ||
         "Unable to start down payment checkout.";
+      Alert.alert("Payment Error", message);
+    },
+  });
+
+  const finalPaymentMutation = useMutation({
+    mutationFn: () => createRepairFinalPaymentCheckout(id),
+    onSuccess: (checkoutData) => {
+      if (checkoutData.checkout_url && checkoutData.checkout_session_id) {
+        router.push({
+          pathname: "/reservation/checkout",
+          params: {
+            url: checkoutData.checkout_url,
+            checkoutSessionId: checkoutData.checkout_session_id,
+            context: "repair",
+            repairJobId: String(id),
+          },
+        });
+        return;
+      }
+      Alert.alert("Gateway Error", "Could not initialize payment session.");
+    },
+    onError: (mutationError: any) => {
+      const message =
+        mutationError?.response?.data?.error ||
+        "Unable to start final payment checkout.";
       Alert.alert("Payment Error", message);
     },
   });
@@ -247,6 +285,31 @@ export default function RepairJobDetails() {
     },
   });
 
+  const activeLogServiceId = logItemsServiceId ?? selectItemsServiceId;
+
+  const logItemsMutation = useMutation({
+    mutationFn: (payload: { notes: string; items: { inventory_id: number; quantity: number }[] }) =>
+      logRepairItemsUsed({
+        repair_job_id: id,
+        repair_job_service_id: activeLogServiceId as number,
+        notes: payload.notes || null,
+        items: payload.items,
+      }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["repairJob", id] });
+      queryClient.invalidateQueries({ queryKey: ["inventories"] });
+      setLogItemsServiceId(null);
+      setSelectItemsServiceId(null);
+    },
+    onError: (mutationError: any) => {
+      const message =
+        mutationError?.response?.data?.message ||
+        mutationError?.response?.data?.errors?.items?.[0] ||
+        "Unable to log materials for this service.";
+      Alert.alert("Couldn't log materials", message);
+    },
+  });
+
   const serviceActionPending =
     startServiceMutation.isPending || completeServiceMutation.isPending;
 
@@ -261,7 +324,14 @@ export default function RepairJobDetails() {
   const totalAmount = Number(invoice?.total_amount ?? 0);
   const amountDue = Number(invoice?.amount_due ?? 0);
   const downPaymentAmount = Math.round(totalAmount * 0.3 * 100) / 100;
-  const canPayDownPayment = invoice?.status === "unpaid" && totalAmount > 0;
+  const isJobCompleted = data?.status === "completed";
+
+  const canPayDownPayment =
+    !isJobCompleted && invoice?.status === "unpaid" && totalAmount > 0;
+
+  const canPayFullAmount =
+    isJobCompleted && invoice?.status !== "paid" && amountDue > 0;
+
   const invoiceStyle = getInvoiceStyle(invoice?.status ?? "");
   const canRateRepair =
     !isWorker && data?.status === "completed" && !data?.rating;
@@ -410,6 +480,9 @@ export default function RepairJobDetails() {
               ["assigned", "pending"].includes(service.pivot.status);
             const canShowCompleteButton =
               isWorker && assignedToMe && service.pivot.status === "in_progress";
+            // Materials can be logged any time the service is assigned to this
+            // worker — not gated to a specific status, per the request.
+            const canLogItems = isWorker && assignedToMe;
             const anotherServiceInProgress =
               inProgressServiceId != null && inProgressServiceId !== service.pivot.id;
             const isStarting =
@@ -456,9 +529,30 @@ export default function RepairJobDetails() {
 
                 {hasItems && (
                   <View className="mt-4 pt-3 border-t border-white/5 gap-2">
-                    <Text className="text-neutral-500 text-[10px] font-semibold tracking-widest uppercase mb-1">
-                      Chosen items
-                    </Text>
+                    <View className="flex-row items-center justify-between mb-1">
+                      <Text className="text-neutral-500 text-[10px] font-semibold tracking-widest uppercase">
+                        Chosen items
+                      </Text>
+                      {canLogItems && (
+                        <Pressable
+                          onPress={() => {
+                            setLogItemsServiceId(service.pivot.id);
+                            setLogItemsServiceName(service.name);
+                            setLogItemsChosenItems(
+                              (repairJobService?.items ?? []).map((it: any) => ({
+                                inventoryId: it.inventory_id,
+                                name: it.inventory?.item_name ?? "Unknown item",
+                                unit: it.inventory?.unit,
+                              }))
+                            );
+                          }}
+                          className="flex-row items-center gap-1"
+                        >
+                          <Ionicons name="add-circle-outline" size={14} color="#34d399" />
+                          <Text className="text-emerald-400 text-[11px] font-semibold">Add more</Text>
+                        </Pressable>
+                      )}
+                    </View>
                     {repairJobService.items.map((item: any) => (
                       <View key={item.id} className="flex-row justify-between items-center bg-black/40 rounded-lg p-2.5">
                         <View className="flex-1 pr-3">
@@ -474,13 +568,26 @@ export default function RepairJobDetails() {
                   </View>
                 )}
 
+                {canLogItems && !hasItems && (
+                  <Pressable
+                    onPress={() => {
+                      setSelectItemsServiceId(service.pivot.id);
+                      setSelectItemsServiceName(service.name);
+                    }}
+                    className="mt-3 py-3 rounded-xl items-center justify-center border border-dashed border-emerald-400/40 bg-emerald-500/10 flex-row gap-2"
+                  >
+                    <Ionicons name="cube-outline" size={16} color="#34d399" />
+                    <Text className="text-emerald-400 text-sm font-bold">Log materials used</Text>
+                  </Pressable>
+                )}
+
                 {canShowStartButton ? (
                   <Pressable
                     onPress={() => startServiceMutation.mutate(service.pivot.id)}
                     disabled={anotherServiceInProgress || serviceActionPending}
                     className={`mt-3 py-3 rounded-xl items-center justify-center ${anotherServiceInProgress || serviceActionPending
-                        ? "bg-neutral-800"
-                        : "bg-emerald-500"
+                      ? "bg-neutral-800"
+                      : "bg-emerald-500"
                       }`}
                   >
                     {isStarting ? (
@@ -503,8 +610,8 @@ export default function RepairJobDetails() {
                     onPress={() => completeServiceMutation.mutate(service.pivot.id)}
                     disabled={serviceActionPending}
                     className={`mt-3 py-3 rounded-xl items-center justify-center border ${serviceActionPending
-                        ? "bg-neutral-800 border-neutral-700"
-                        : "bg-emerald-500/15 border-emerald-400"
+                      ? "bg-neutral-800 border-neutral-700"
+                      : "bg-emerald-500/15 border-emerald-400"
                       }`}
                   >
                     {isCompleting ? (
@@ -593,7 +700,21 @@ export default function RepairJobDetails() {
                       </Text>
                     )}
                   </Pressable>
-                ) : invoice.status === "partially_paid" ? (
+                ) : canPayFullAmount ? (
+                  <Pressable
+                    onPress={() => finalPaymentMutation.mutate()}
+                    disabled={finalPaymentMutation.isPending}
+                    className="mt-5 bg-emerald-500 py-3.5 rounded-xl items-center justify-center"
+                  >
+                    {finalPaymentMutation.isPending ? (
+                      <ActivityIndicator color="#020617" />
+                    ) : (
+                      <Text className="text-sm font-bold text-slate-950">
+                        Pay full amount (₱{formatCurrency(amountDue)})
+                      </Text>
+                    )}
+                  </Pressable>
+                ) : invoice.status === "partially_paid" && !isJobCompleted ? (
                   <View className="mt-5 bg-amber-500/10 border border-amber-500/20 rounded-xl px-4 py-3">
                     <Text className="text-amber-400 text-xs text-center">
                       Down payment received. Remaining balance: ₱{formatCurrency(amountDue)}
@@ -627,6 +748,23 @@ export default function RepairJobDetails() {
         message="Your rating has been submitted successfully."
         buttonLabel="Done"
         onDismiss={() => setRatingSuccessVisible(false)}
+      />
+
+      <LogItemsUsedModal
+        visible={logItemsServiceId !== null}
+        serviceName={logItemsServiceName}
+        items={logItemsChosenItems}
+        loading={logItemsMutation.isPending}
+        onClose={() => setLogItemsServiceId(null)}
+        onSubmit={(payload) => logItemsMutation.mutate(payload)}
+      />
+
+      <SelectItemsToLogModal
+        visible={selectItemsServiceId !== null}
+        serviceName={selectItemsServiceName}
+        loading={logItemsMutation.isPending}
+        onClose={() => setSelectItemsServiceId(null)}
+        onSubmit={(payload) => logItemsMutation.mutate(payload)}
       />
     </View>
   );

@@ -23,6 +23,16 @@ export interface RepairCheckoutResponse {
   total_amount?: number;
 }
 
+export interface RepairFinalCheckoutResponse {
+  success?: boolean;
+  checkout_url?: string;
+  checkout_session_id?: string;
+  invoice_number?: string;
+  repair_job_id?: number;
+  amount_paid?: number;
+  total_amount?: number;
+}
+
 export interface ConfirmCheckoutResponse {
   success: boolean;
   payment_status?: string;
@@ -53,6 +63,14 @@ export const createPaymongoCheckout = async (payload: CheckoutPayload | FormData
 export const createRepairDownPaymentCheckout = async (repairJobId: number) => {
   const response = await api.post<RepairCheckoutResponse>(
     "/paymongo/repair-checkout",
+    { repair_job_id: repairJobId }
+  );
+  return response.data;
+};
+
+export const createRepairFinalPaymentCheckout = async (repairJobId: number) => {
+  const response = await api.post<RepairFinalCheckoutResponse>(
+    "/paymongo/repair-final-checkout",
     { repair_job_id: repairJobId }
   );
   return response.data;
