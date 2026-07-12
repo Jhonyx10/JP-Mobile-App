@@ -56,6 +56,13 @@ interface Service {
   workers: Worker[];
 }
 
+interface CustomerInformation {
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+  phone_number?: string | null;
+}
+
 interface Invoice {
   id: number;
   repair_job_id: number;
@@ -99,5 +106,6 @@ export interface RepairJob {
   repair_job_services?: any[] | null;
   invoice: Invoice | null;
   rating?: RepairRating | null;
+  customer_information: CustomerInformation | null;
 }
 

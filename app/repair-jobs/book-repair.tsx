@@ -10,7 +10,7 @@ import VehicleImagePicker from "../../components/VehicleImagePicker";
 import { useState } from "react";
 import { saveRepairRegistration } from "@/services/repairRegistration";
 import { StoredRepairRegistrationData } from "@/types/registrationData";
-import { useRouter } from "expo-router";
+import { useRouter, useLocalSearchParams } from "expo-router";
 import { RepairStepIndicator } from "@/components/RepairStepIndicator";
 import DetailBackButton from "@/components/navigation/DetailBackButton";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -28,6 +28,9 @@ export default function BookVehicleRepair() {
   } = useForm();
   const router = useRouter();
   const insets = useSafeAreaInsets();
+
+  const { bookingFor: bookingForParam } = useLocalSearchParams<{ bookingFor?: string }>();
+  const bookingFor = bookingForParam === "other" ? "other" : "self";
 
   const [imageUri, setImageUri] = useState<string | null>(null);
 
@@ -68,6 +71,10 @@ export default function BookVehicleRepair() {
       image_url: imageUri || "",
       status: "for_repair",
       service_ids: null,
+      booking_for: bookingFor,
+      customer_name: bookingFor === "other" ? formData.first_name + " " + formData.last_name || "" : "",
+      phone_number: bookingFor === "other" ? formData.phone_number || "" : "",
+      email: bookingFor === "other" ? formData.email || "" : "",
     };
 
     // Save to secure storage
@@ -89,9 +96,95 @@ export default function BookVehicleRepair() {
       <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-1">
         Step 1 of 3
       </Text>
-      <Text className="text-3xl font-bold text-white mb-1 tracking-tight">
-        Vehicle details
-      </Text>
+            {/* Customer Information — only when booking for someone else */}
+      {bookingFor === "other" && (
+        <>
+          <SectionHeader title="Customer Information" />
+          <View className="bg-neutral-900/60 p-4 rounded-2xl border border-white/5 gap-y-4">
+            <View>
+              <FieldLabel title="First Name" />
+              <Controller
+                control={control}
+                name="first_name"
+                rules={{ required: "First name is required" }}
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    placeholder="First name"
+                    placeholderTextColor="#525252"
+                    className={`text-white border-b pb-3 ${
+                      errors.first_name ? "border-red-500" : "border-white/10"
+                    }`}
+                    onChangeText={onChange}
+                    value={value}
+                  />
+                )}
+              />
+              <FieldError message={errors.first_name?.message as string} />
+            </View>
+            <View>
+              <FieldLabel title="Last Name" />
+              <Controller
+                control={control}
+                name="last_name"
+                rules={{ required: "Customer Last Name is required" }}
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    placeholder="Last name"
+                    placeholderTextColor="#525252"
+                    className={`text-white border-b pb-3 ${
+                      errors.last_name ? "border-red-500" : "border-white/10"
+                    }`}
+                    onChangeText={onChange}
+                    value={value}
+                  />
+                )}
+              />
+              <FieldError message={errors.last_name?.message as string} />
+            </View>
+
+            <View>
+              <FieldLabel title="Customer phone number (optional)" />
+              <Controller
+                control={control}
+                name="phone_number"
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    placeholder="09XX-XXX-XXXX"
+                    placeholderTextColor="#525252"
+                    keyboardType="phone-pad"
+                    className={`text-white border-b pb-3 ${
+                      errors.phone_number ? "border-red-500" : "border-white/10"
+                    }`}
+                    onChangeText={onChange}
+                    value={value}
+                  />
+                )}
+              />
+              <FieldError message={errors.phone_number?.message as string} />
+            </View>
+
+            <View>
+              <FieldLabel title="Customer email (optional)" />
+              <Controller
+                control={control}
+                name="email"
+                render={({ field: { onChange, value } }) => (
+                  <TextInput
+                    placeholder="name@example.com"
+                    placeholderTextColor="#525252"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    className="text-white"
+                    onChangeText={onChange}
+                    value={value}
+                  />
+                )}
+              />
+            </View>
+          </View>
+        </>
+      )}
+       <SectionHeader title="Vehicle details" />
       <Text className="text-neutral-500 mb-2">
         Tell us about the vehicle that needs work.
       </Text>
@@ -268,7 +361,6 @@ export default function BookVehicleRepair() {
           <FieldError message={errors.plate_number?.message as string} />
         </View>
       </View>
-
       <TouchableOpacity
         className="bg-emerald-400 p-5 rounded-2xl items-center mt-10"
         onPress={handleSubmit(onSubmit)}

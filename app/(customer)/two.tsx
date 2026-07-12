@@ -7,6 +7,8 @@ import {
   Image,
   Text,
   View,
+  Modal,
+  TouchableOpacity,
   ScrollView,
 } from "react-native";
 import { useRouter } from "expo-router";
@@ -80,6 +82,21 @@ const getStatus = (status: string) =>
     dot: "#a3a3a3",
     label: status.replace(/_/g, " "),
   };
+
+const hasCustomerInfo = (info?: {
+  first_name?: string | null;
+  last_name?: string | null;
+} | null) =>
+  !!info &&
+  [info.first_name, info.last_name].some(
+    (value) => value !== null && value !== undefined && String(value).trim() !== ""
+  );
+
+const getCustomerFullName = (info?: {
+  first_name?: string | null;
+  last_name?: string | null;
+} | null) =>
+  [info?.first_name, info?.last_name].filter(Boolean).join(" ").trim();
 
 function formatCurrency(value: number | string) {
   return Number(value || 0).toLocaleString("en-PH", {
@@ -161,11 +178,10 @@ function FilterChip({
   return (
     <Pressable
       onPress={onPress}
-      className={`px-3.5 py-2 rounded-full mr-2 border ${
-        active
-          ? "bg-emerald-400 border-emerald-400"
-          : "bg-neutral-900/80 border-white/6"
-      }`}
+      className={`px-3.5 py-2 rounded-full mr-2 border ${active
+        ? "bg-emerald-400 border-emerald-400"
+        : "bg-neutral-900/80 border-white/6"
+        }`}
       style={!active ? { borderColor: "rgba(255,255,255,0.06)" } : undefined}
     >
       <Text
@@ -189,6 +205,8 @@ function RepairCard({
   const status = getStatus(item.status);
   const serviceCount = item.services?.length ?? 0;
   const invoiceStatus = item.invoice?.status?.replace(/_/g, " ");
+  const isProxyBooking = hasCustomerInfo(item.customer_information);
+  const customerName = getCustomerFullName(item.customer_information);
 
   return (
     <Animated.View entering={FadeInDown.delay(index * 60).springify()}>
@@ -234,6 +252,15 @@ function RepairCard({
             <Text className="text-neutral-500 text-xs font-mono mt-0.5">
               {item.vehicle.plate_number}
             </Text>
+
+            {isProxyBooking ? (
+              <View className="flex-row items-center gap-1.5 mt-2 self-start px-2 py-1 rounded-lg bg-indigo-500/15">
+                <Ionicons name="person-outline" size={11} color="#818cf8" />
+                <Text className="text-indigo-300 text-[10px] font-bold">
+                  Proxy booking{customerName ? ` · ${customerName}` : ""}
+                </Text>
+              </View>
+            ) : null}
 
             <MiniProgress status={item.status} />
 
@@ -313,6 +340,15 @@ export default function TabTwoScreen() {
   const insets = useSafeAreaInsets();
   const [refreshing, setRefreshing] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [bookingModalVisible, setBookingModalVisible] = useState(false);
+
+  const handleBookingChoice = (bookingFor: "self" | "other") => {
+    setBookingModalVisible(false);
+    router.push({
+      pathname: "/repair-jobs/book-repair",
+      params: { bookingFor },
+    });
+  };
 
   const {
     data: repairs = [],
@@ -395,7 +431,7 @@ export default function TabTwoScreen() {
           </Text>
         </View>
         <Pressable
-          onPress={() => router.push("/repair-jobs/book-repair")}
+          onPress={() => setBookingModalVisible(true)}
           className="flex-row items-center gap-1.5 bg-emerald-400 px-4 py-2.5 rounded-xl active:opacity-90"
         >
           <Ionicons name="add" size={18} color="#000" />
@@ -504,6 +540,48 @@ export default function TabTwoScreen() {
           </View>
         }
       />
+      <Modal
+        visible={bookingModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setBookingModalVisible(false)}
+      >
+        <View className="flex-1 bg-black/80 items-center justify-center px-6">
+          <View className="w-full bg-neutral-900 rounded-3xl border border-white/10 p-6">
+            <Text className="text-white text-xl font-bold mb-1 text-center">
+              Who is this repair for?
+            </Text>
+            <Text className="text-neutral-500 text-sm text-center mb-6">
+              Let us know who we should contact about this booking.
+            </Text>
+
+            <TouchableOpacity
+              onPress={() => handleBookingChoice("self")}
+              className="bg-emerald-400 p-4 rounded-2xl items-center mb-3"
+            >
+              <Text className="text-black font-bold text-base">
+                Book for myself
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => handleBookingChoice("other")}
+              className="bg-neutral-800 border border-white/10 p-4 rounded-2xl items-center mb-3"
+            >
+              <Text className="text-white font-bold text-base">
+                Book for someone else
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setBookingModalVisible(false)}
+              className="p-3 items-center"
+            >
+              <Text className="text-neutral-500 text-sm">Cancel</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }

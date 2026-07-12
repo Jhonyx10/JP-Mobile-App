@@ -64,6 +64,17 @@ const invoiceStatusColors: Record<string, { bg: string; text: string }> = {
   pending: { bg: "bg-amber-500/15", text: "text-amber-400" },
 };
 
+const hasCustomerInfo = (info?: {
+  first_name?: string | null;
+  last_name?: string | null;
+  email?: string | null;
+  phone_number?: string | null;
+} | null) =>
+  !!info &&
+  [info.first_name, info.last_name, info.email, info.phone_number].some(
+    (value) => value !== null && value !== undefined && String(value).trim() !== ""
+  );
+
 const getInvoiceStyle = (status: string) =>
   invoiceStatusColors[status] ?? { bg: "bg-neutral-500/15", text: "text-neutral-400" };
 
@@ -337,6 +348,13 @@ export default function RepairJobDetails() {
     !isWorker && data?.status === "completed" && !data?.rating;
   const existingRating = data?.rating;
 
+  const customerInfo = data?.customer_information;
+  const showCustomerInfo = hasCustomerInfo(customerInfo);
+  const customerFullName = [customerInfo?.first_name, customerInfo?.last_name]
+    .filter(Boolean)
+    .join(" ")
+    .trim();
+
   if (isLoading)
     return (
       <View className="flex-1 bg-black">
@@ -425,7 +443,28 @@ export default function RepairJobDetails() {
             ) : null}
           </View>
         ) : null}
-
+        {showCustomerInfo ? (
+          <View className="bg-neutral-900/60 rounded-3xl border border-white/5 p-4 mt-4">
+            <View className="flex-row items-center justify-between mb-2">
+              <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase">
+                Customer information
+              </Text>
+              <View className="flex-row items-center gap-1.5 px-2 py-1 rounded-lg bg-indigo-500/15">
+                <Ionicons name="person-outline" size={11} color="#818cf8" />
+                <Text className="text-indigo-300 text-[10px] font-bold">Proxy booking</Text>
+              </View>
+            </View>
+            {customerFullName ? (
+              <Text className="text-white text-lg font-bold">{customerFullName}</Text>
+            ) : null}
+            {customerInfo?.email ? (
+              <Text className="text-neutral-400 text-sm mt-1">{customerInfo.email}</Text>
+            ) : null}
+            {customerInfo?.phone_number ? (
+              <Text className="text-neutral-400 text-sm mt-1">{customerInfo.phone_number}</Text>
+            ) : null}
+          </View>
+        ) : null}
         {isWorker ? (
           <View className="bg-neutral-900/60 rounded-3xl border border-white/5 p-4 mt-6">
             <Text className="text-emerald-400 text-[11px] font-semibold tracking-[2px] uppercase mb-2">
